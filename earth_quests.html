@@ -83,18 +83,21 @@ for(const sat of satelliteDefs){
 }
 let satelliteTime=0;
 function renderSatellites(){
+ const sl=Math.sin(lon),cl=Math.cos(lon),sp=Math.sin(lat),cp=Math.cos(lat);
  for(const sat of satelliteDefs){
  const a=sat.phase+satelliteTime*2*Math.PI/sat.period,ca=Math.cos(a),sa=Math.sin(a);
- const x=sat.r*(ca*sat.cn-sa*sat.ct*sat.sn),y=sat.r*(ca*sat.sn+sa*sat.ct*sat.cn),z=sat.r*sa*sat.st;
+ const wx=sat.r*(ca*sat.cn-sa*sat.ct*sat.sn),wy=sat.r*(ca*sat.sn+sa*sat.ct*sat.cn),wz=sat.r*sa*sat.st;
+ const x=wx*cl-wz*sl, z0=wx*sl+wz*cl, y=wy*cp-z0*sp,z=wy*sp+z0*cp;
  const px=cx+x*radius,py=cy-y*radius;
  const scale=Math.max(.55,Math.min(1,radius/240))*(z>=0?1:.84);
  const pad=14*scale/radius;
  const visible=!(z<0&&Math.hypot(x,y)<1+pad)&&!(marsReady&&Math.hypot(px-marsX,py-marsY)<marsR+12*scale);
  if(!visible){sat.el.style.display='none';continue;}
  sat.el.style.display='block';
- const vx=-sa*sat.cn-ca*sat.ct*sat.sn,vy=-sa*sat.sn+ca*sat.ct*sat.cn;
- const angle=Math.atan2(-vy,vx);
- sat.el.style.transform='translate3d('+ (px-12)+'px,'+(py-7)+'px,0) rotate('+angle+'rad) scale('+scale+')';
+ const vx=-sa*sat.cn-ca*sat.ct*sat.sn,vy=-sa*sat.sn+ca*sat.ct*sat.cn,vz=ca*sat.st;
+ const tx=vx*cl-vz*sl,tz=vx*sl+vz*cl,ty=vy*cp-tz*sp;
+ const angle=Math.atan2(-ty,tx);
+ sat.el.style.transform='translate3d('+(px-12)+'px,'+(py-7)+'px,0) rotate('+angle+'rad) scale('+scale+')';
  sat.el.style.opacity=z>=0?'0.95':'0.62';
  }
 }
