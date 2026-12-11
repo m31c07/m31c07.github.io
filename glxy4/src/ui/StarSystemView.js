@@ -7,6 +7,7 @@ import { generatePlanetTexture, generatePlanetTextureAsync } from '../utils/proc
 
 export function renderStarSystem(canvas, star, explorationSystem, onBack, onPlanetClick = () => {}, onMoonClick = () => {}) {
   const textureAbort = new AbortController();
+  let textureDirty=true;
   const debug = !!(gameConfig && gameConfig.debug);
   if (debug) console.log('StarSystemView: Starting render for star:', star);
   
@@ -78,7 +79,7 @@ export function renderStarSystem(canvas, star, explorationSystem, onBack, onPlan
               0,
               p.developmentLevel ?? 0
             );
-            p._texCanvasLow = tex;
+            p._texCanvasLow = tex; textureDirty=true;
           }
         } else {
           const p = star.planets?.planets?.[item.pIndex];
@@ -92,7 +93,7 @@ export function renderStarSystem(canvas, star, explorationSystem, onBack, onPlan
               item.mIndex + 1,
               m.developmentLevel ?? 0
             );
-            m._texCanvasLow = tex;
+            m._texCanvasLow = tex; textureDirty=true;
           }
         }
       } finally {
@@ -135,7 +136,7 @@ export function renderStarSystem(canvas, star, explorationSystem, onBack, onPlan
       ).then((tex) => {
         if(textureAbort.signal.aborted || !tex)return;
         if (isPlanet) {
-          p._texCanvasHigh = tex;
+          p._texCanvasHigh = tex; textureDirty=true;
           if (p._texCanvasLow && p._texCanvasLow !== tex) {
             try { renderer.deleteTextureForCanvas(p._texCanvasLow); } catch (_) {}
             p._texCanvasLow = null;
@@ -143,7 +144,7 @@ export function renderStarSystem(canvas, star, explorationSystem, onBack, onPlan
         } else {
           const m = p.moons?.[item.mIndex];
           if (m) {
-            m._texCanvasHigh = tex;
+            m._texCanvasHigh = tex; textureDirty=true;
             if (m._texCanvasLow && m._texCanvasLow !== tex) {
               try { renderer.deleteTextureForCanvas(m._texCanvasLow); } catch (_) {}
               m._texCanvasLow = null;
@@ -374,7 +375,7 @@ export function renderStarSystem(canvas, star, explorationSystem, onBack, onPlan
       if (currentTime - lastFrameTime < minFrameMs) { animationId = requestAnimationFrame(drawSystem); return; }
       lastFrameTime = currentTime;
     } else {
-      if (!cameraChanged) { animationId = requestAnimationFrame(drawSystem); return; }
+      if (!cameraChanged && !textureDirty) { animationId = requestAnimationFrame(drawSystem); return; }
     }
     lastUpdateTime = currentTime;
     const effectiveDelta = timeDelta * speed;
@@ -445,6 +446,7 @@ export function renderStarSystem(canvas, star, explorationSystem, onBack, onPlan
       });
     }
     if (debug) console.log('StarSystemView: actionButtons count', window.actionButtons.length);
+    textureDirty=false;
     try { renderer.render(scene); } catch (e) { console.error(e); }
     if (cameraChanged || (currentTime - lastLabelsTime > 100)) { drawSystemLabels(); lastLabelsTime = currentTime; }
     animationId = requestAnimationFrame(drawSystem);

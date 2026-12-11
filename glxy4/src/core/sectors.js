@@ -125,13 +125,14 @@ export class SectorEngine {
     const base=this.stars[starId];
     if(!base)throw new RangeError('Unknown star');
     const status=this.status(starId), dev=this.development(starId), s=this.state(starId);
-    const planets=generatePlanetarySystem(base.name,base.x,base.y,base.systemSeed);
+    const planets=generatePlanetarySystem(base.name,base.x,base.y,base.systemSeed,starId===0);
     let home=planets.planets.findIndex(p=>p.habitable&&p.type!=='gas');
     if(home<0)home=planets.planets.findIndex(p=>p.type!=='gas');
     if(home<0)home=0;
     // The home world is the one initially inhabited planet.
     planets.planets.forEach((p,i)=>{
-      const factor=p.type==='gas'?0:0.25+0.75*unit(base.systemSeed ^ hash32(i+11));
+      const preference=s?.policy==='industry' ? (['rocky','crystal','volcanic','lava'].includes(p.type)?1:0.65) : s?.policy==='science' ? (['terran','ocean','ice'].includes(p.type)?1:0.65) : 1;
+      const factor=p.type==='gas'?0:preference*(0.25+0.75*unit(base.systemSeed ^ hash32(i+11)));
       const permitted=starId!==0||i===home||this.tech>=2;
       p.developmentLevel=permitted?Math.min(1,dev*factor*(1+0.1*this.tech)):0;
       p.moons.forEach((m,j)=>{

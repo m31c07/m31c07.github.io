@@ -13,7 +13,19 @@ import { initSpeedControls } from './ui/SpeedControls.js';
 
 
 const canvas = document.getElementById('galaxy');
-let stars = generateGalaxyMap();
+async function loadWorld(){
+  if(typeof Worker==='undefined')return generateGalaxyMap();
+  try{
+    return await new Promise((resolve,reject)=>{
+      const worker=new Worker(new URL('./core/worldWorker.js',import.meta.url),{type:'module'});
+      worker.onmessage=({data})=>{worker.terminate();if(data.error)reject(new Error(data.error));else resolve(data.stars);};
+      worker.onerror=e=>{worker.terminate();reject(new Error(e.message||'World worker failed'));};
+    });
+  }catch(e){console.warn('World worker unavailable; using main thread',e);return generateGalaxyMap();}
+}
+const stars = await loadWorld();
+gameConfig.player.startingSystemId=0;
+document.getElementById('world-loading')?.remove();
 const stress = new URLSearchParams(location.search).has('stress');
 const engine = new SectorEngine(stars, undefined, stress ? null : loadSave());
 if(stress)engine.fillForTest();
@@ -27,7 +39,11 @@ let stopPlanetRender = null;
 let stopMoonRender = null;
 
 // Legacy per-ship timers are deliberately not started in the sector prototype.
-const clock = startClock(engine, () => panel?.refresh());
+const clock = startClock(engine, () => {
+  panel?.refresh();
+  if(activeSystem){const status=engine.status(selectedId);
+    if((status===2)!==(activeSystem.owner===0)||(status>0)!==activeSystem.explored)refreshView();}
+});
 window.glxyClock = clock;
 window.addEventListener('pagehide',()=>{clock.tick();persist();});
 if(!stress)setInterval(persist,15000);

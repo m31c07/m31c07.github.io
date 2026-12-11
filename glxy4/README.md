@@ -15,3 +15,8 @@ Saves use a separate small localStorage key; no offline time progression yet.
 Use ?stress=1 for a fully colonized test galaxy (no save or overwrite).
 Physical generation retains the original spatial algorithm; connectivity and
 visual rendering performance still need real browser testing.
+
+World generation runs in a module worker when supported, with a synchronous
+fallback. The stationary galaxy redraws only on camera/state changes. The
+home world is generated as a terran planet. The sector UI updates when the
+currently inspected star becomes surveyed or settled.

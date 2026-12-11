@@ -153,8 +153,8 @@ export function renderGalaxy(canvas, stars, engine, onStarClick) {
       Math.abs(lastCameraState.scale - scale) > 0.001;
     
     // Only render if camera changed
-    if (!cameraChanged && labelsRenderList && labelsRenderPtr < (labelsRenderList?.length || 0)) {
-      drawStarLabels();
+    if (!cameraChanged && !staticElementsDirty && !selectedStar) {
+      if(labelsNeedsRebuild || (labelsRenderList && labelsRenderPtr < labelsRenderList.length))drawStarLabels();
       return;
     }
     if (cameraChanged) {

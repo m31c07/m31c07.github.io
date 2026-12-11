@@ -21,6 +21,7 @@ import { hexToRgbArray, computeTotalHours } from '../utils/utils.js';
 // src/ui/PlanetView.js
 export function renderPlanetScreen(canvas, star, planet, planetIndex, onGalaxy, onSystem, onPlanet, onMoonClick = () => {}) {
   const textureAbort = new AbortController();
+  let textureDirty=true;
   const renderer = new WebGLRenderer(canvas);
   const controls = new CanvasControls(canvas, planet, {
     renderer,
@@ -116,7 +117,7 @@ export function renderPlanetScreen(canvas, star, planet, planetIndex, onGalaxy, 
               0,
               planet.developmentLevel ?? 0
             );
-            planet._texCanvasLow = tex;
+            planet._texCanvasLow = tex; textureDirty=true;
           }
         } else {
           const m = planet.moons?.[item.mIndex];
@@ -129,7 +130,7 @@ export function renderPlanetScreen(canvas, star, planet, planetIndex, onGalaxy, 
               item.mIndex + 1,
               m.developmentLevel ?? 0
             );
-            m._texCanvasLow = tex;
+            m._texCanvasLow = tex; textureDirty=true;
           }
         }
       } finally {
@@ -165,7 +166,7 @@ export function renderPlanetScreen(canvas, star, planet, planetIndex, onGalaxy, 
           { chunkRows: 12, signal: textureAbort.signal }
         ).then((tex) => {
         if(textureAbort.signal.aborted || !tex)return;
-          planet._texCanvasHigh = tex;
+          planet._texCanvasHigh = tex; textureDirty=true;
           if (planet._texCanvasLow && planet._texCanvasLow !== tex) {
             try { renderer.deleteTextureForCanvas(planet._texCanvasLow); } catch (_) {}
             planet._texCanvasLow = null;
@@ -188,7 +189,7 @@ export function renderPlanetScreen(canvas, star, planet, planetIndex, onGalaxy, 
             { chunkRows: 12, signal: textureAbort.signal }
           ).then((tex) => {
         if(textureAbort.signal.aborted || !tex)return;
-            m._texCanvasHigh = tex;
+            m._texCanvasHigh = tex; textureDirty=true;
             if (m._texCanvasLow && m._texCanvasLow !== tex) {
               try { renderer.deleteTextureForCanvas(m._texCanvasLow); } catch (_) {}
               m._texCanvasLow = null;
@@ -249,7 +250,7 @@ export function renderPlanetScreen(canvas, star, planet, planetIndex, onGalaxy, 
       }
       lastFrameTime = now;
     } else {
-      if (!cameraChanged) {
+      if (!cameraChanged && !textureDirty) {
         animationId = requestAnimationFrame(draw);
         return;
       }
@@ -299,6 +300,7 @@ export function renderPlanetScreen(canvas, star, planet, planetIndex, onGalaxy, 
     viewMatrix[0] = scale; viewMatrix[5] = scale; viewMatrix[12] = offsetX; viewMatrix[13] = offsetY;
     renderer.setCamera(projectionMatrix, viewMatrix);
 
+    textureDirty=false;
     try { renderer.render(scene); } catch (e) { console.error(e); }
     if (cameraChanged) { drawPlanetLabels(); }
     animationId = requestAnimationFrame(draw);
@@ -370,6 +372,7 @@ export function renderPlanetScreen(canvas, star, planet, planetIndex, onGalaxy, 
 
 export function renderMoonScreen(canvas, star, planet, planetIndex, moon, moonIndex, onGalaxy, onSystem, onPlanet) {
   const textureAbort = new AbortController();
+  let textureDirty=true;
   const renderer = new WebGLRenderer(canvas);
   const controls = new CanvasControls(canvas, moon, {
     renderer,
@@ -465,7 +468,7 @@ export function renderMoonScreen(canvas, star, planet, planetIndex, moon, moonIn
               0,
               planet.developmentLevel ?? 0
             );
-            planet._texCanvasLow = tex;
+            planet._texCanvasLow = tex; textureDirty=true;
           }
         } else {
           if (!moon._texCanvasLow && !moon._texCanvasHigh) {
@@ -477,7 +480,7 @@ export function renderMoonScreen(canvas, star, planet, planetIndex, moon, moonIn
               moonIndex + 1,
               moon.developmentLevel ?? 0
             );
-            moon._texCanvasLow = tex;
+            moon._texCanvasLow = tex; textureDirty=true;
           }
         }
       } finally {
@@ -513,7 +516,7 @@ export function renderMoonScreen(canvas, star, planet, planetIndex, moon, moonIn
           { chunkRows: 12, signal: textureAbort.signal }
         ).then((tex) => {
         if(textureAbort.signal.aborted || !tex)return;
-          planet._texCanvasHigh = tex;
+          planet._texCanvasHigh = tex; textureDirty=true;
           if (planet._texCanvasLow && planet._texCanvasLow !== tex) {
             try { renderer.deleteTextureForCanvas(planet._texCanvasLow); } catch (_) {}
             planet._texCanvasLow = null;
@@ -534,7 +537,7 @@ export function renderMoonScreen(canvas, star, planet, planetIndex, moon, moonIn
           { chunkRows: 12, signal: textureAbort.signal }
         ).then((tex) => {
         if(textureAbort.signal.aborted || !tex)return;
-          moon._texCanvasHigh = tex;
+          moon._texCanvasHigh = tex; textureDirty=true;
           if (moon._texCanvasLow && moon._texCanvasLow !== tex) {
             try { renderer.deleteTextureForCanvas(moon._texCanvasLow); } catch (_) {}
             moon._texCanvasLow = null;
@@ -633,6 +636,7 @@ export function renderMoonScreen(canvas, star, planet, planetIndex, moon, moonIn
     viewMatrix[0] = scale; viewMatrix[5] = scale; viewMatrix[12] = offsetX; viewMatrix[13] = offsetY;
     renderer.setCamera(projectionMatrix, viewMatrix);
 
+    textureDirty=false;
     try { renderer.render(scene); } catch (e) { console.error(e); }
     // Подписи для луны и фоновой планеты
     drawMoonLabels();

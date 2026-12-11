@@ -9,7 +9,7 @@ function createSeededRNG(seed) {
   };
 }
 
-export function generatePlanetarySystem(starName, starX = 0, starY = 0, systemSeed = 0) {
+export function generatePlanetarySystem(starName, starX = 0, starY = 0, systemSeed = 0, homeSystem = false) {
   const system = {
     planets: []
   };
@@ -41,7 +41,9 @@ export function generatePlanetarySystem(starName, starX = 0, starY = 0, systemSe
     const orbitRadius = minOrbitRadius + (rng() * 20);
     // Скорость орбиты трактуем как радианы в игровой час
     const orbitSpeed = (1.2 * Math.pow(0.7, i)) / 15;
-    const planetType = getPlanetType(i, planetCount, rng);
+    const generatedType = getPlanetType(i, planetCount, rng);
+    const isHome = homeSystem && i === Math.floor(planetCount/2);
+    const planetType = isHome ? 'terran' : generatedType;
     
     // Create planet object (moons will be generated next)
     const planet = {
@@ -58,7 +60,7 @@ export function generatePlanetarySystem(starName, starX = 0, starY = 0, systemSe
       dayLength: dayLength,
       moons: [],
       rings: hasRings ? generateRings(axialTilt, 120, createSeededRNG((systemSeed ^ ((i + 1) * 0x9e3779b9)) >>> 0)) : null,
-      habitable: i === Math.floor(planetCount/2) && rng() < 0.7
+      habitable: (i === Math.floor(planetCount/2) && rng() < 0.7) || isHome
     };
     
     // Generate moons with proper spacing

@@ -425,7 +425,8 @@ const fsSource = `
 
   // Buffer caching methods for performance optimization
   getCachedBuffer(data, usage = this.gl.STATIC_DRAW) {
-    const key = JSON.stringify(data);
+    // Large geometry arrays are immutable batches; avoid stringifying megabytes.
+    const key = data.length > 256 ? data : JSON.stringify(data);
     
     if (this.bufferCache.has(key)) {
       return this.bufferCache.get(key);
