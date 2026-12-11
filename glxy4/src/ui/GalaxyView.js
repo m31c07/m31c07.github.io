@@ -75,7 +75,7 @@ export function renderGalaxy(canvas,stars,engine,onStarClick,initialId=0){
         }
       }
       const st=engine.status(s.id),assigned=engine.meta(s.id);
-      const capital=assigned?.capital===s.id||meta?.capital===s.id;
+      const capital=meta?.capital===s.id||(scale>=.2&&assigned?.capital===s.id);
       const color=capital?colors.capital:st===2?colors.owned:st===1?colors.surveyed:inSelection?colors.planned:assigned?[.29,.40,.48,1]:colors.neutral;
       verts.push(s.x,s.y);cols.push(...color);
       sizes.push(capital?Math.max(4,Math.min(16,7*scale)):Math.max(inSelection?3:1,Math.min(10,4*scale)));
@@ -97,7 +97,7 @@ export function renderGalaxy(canvas,stars,engine,onStarClick,initialId=0){
     ctx.clearRect(0,0,w,h);ctx.font='12px Arial';ctx.textBaseline='middle';
     let count=0;
     for(const star of visible){
-      const isCapital=engine.meta(star.id)?.capital===star.id||meta?.capital===star.id;
+      const isCapital=meta?.capital===star.id||(scale>=.2&&engine.meta(star.id)?.capital===star.id);
       const selectedLabel=star.id===selected||meta?.capital===star.id;
       if(!selectedLabel&&(!gameConfig.ui.showStarLabels||scale<1.6||count>=400))continue;
       const x=star.x*scale+offsetX,y=star.y*scale+offsetY;

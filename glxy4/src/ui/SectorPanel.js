@@ -56,7 +56,7 @@ export function createSectorPanel(engine,{onChange,onSave,onGalaxy,onOpen,onHome
   for(const [k,v] of Object.entries(labels)){const o=document.createElement('option');o.value=k;o.textContent=v;el('policy').append(o);}
   let id=0,view='planet',candidate=null,candidateRevision=-1,collapsed=false;
   function notify(s){el('notice').textContent=s;}
-  function change(fn,success){if(fn()){notify(success);onChange?.(id);onSave?.();}else notify('Действие пока недоступно');refresh();}
+  function change(fn,success){if(fn()){onChange?.(id);onSave?.();notify(success);}else notify('Действие пока недоступно');refresh();}
   const click=(k,fn)=>el(k).addEventListener('click',fn);
   click('expand',()=>{const s=engine.state(id);if(!s)return;const start=s.policy!=='frontier';change(()=>engine.policy(id,start?'frontier':'balanced'),start?'Губернатор начал исследование и колонизацию.':'Освоение приостановлено.');});
   click('found',()=>change(()=>engine.activate(id),'Основана новая столица. Губернатор осваивает сектор.'));
@@ -90,7 +90,7 @@ export function createSectorPanel(engine,{onChange,onSave,onGalaxy,onOpen,onHome
     el('research').disabled=engine.tech>=5||engine.credits<100*(engine.tech+1);el('research').textContent=engine.tech>=5?'Технологии: максимум':'Технология · '+fmt(100*(engine.tech+1));
     el('policy').hidden=!s;if(s&&el('policy').value!==s.policy)el('policy').value=s.policy;
     el('desc').textContent='Радиус 4 перехода. Ранее созданные сектора не пересекаются. Технология: +20% к доходу базового уровня и быстрее колонизация.';
-    el('map').hidden=view==='galaxy';el('open').hidden=view!=='galaxy';el('legend').hidden=view!=='galaxy';
+    el('map').hidden=view==='galaxy';el('open').hidden=view!=='galaxy';el('open').disabled=engine.status(id)===0;el('open').textContent=engine.status(id)===0?'Сначала исследовать':'Открыть систему';el('legend').hidden=view!=='galaxy';
     el('save').disabled=stress;
   }
   return {select(starId,nextView=view){id=starId;view=nextView;candidateRevision=-1;notify('');refresh();},setView(nextView){view=nextView;refresh();},refresh};
