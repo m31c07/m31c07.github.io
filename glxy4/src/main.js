@@ -2,28 +2,35 @@ import { generateGalaxyMap } from './utils/mapGenerator.js';
 import { renderGalaxy } from './ui/GalaxyView.js';
 import { renderStarSystem } from './ui/StarSystemView.js';
 import { gameConfig } from './config/gameConfig.js';
-import { ExplorationSystem } from './utils/utils.js';
-import { FleetManager } from './utils/fleetManager.js';
+import { SectorEngine } from './core/sectors.js';
+import { startClock } from './core/clock.js';
+import { loadSave, saveGame } from './core/save.js';
+import { createSectorPanel } from './ui/SectorPanel.js';
 import { renderPlanetScreen, renderMoonScreen } from './ui/PlanetView.js';
 import { clearPlanetTextureCache } from './utils/proceduralTextures.js';
 import { updateBreadcrumbs } from './ui/Breadcrumbs.js';
 import { initSpeedControls } from './ui/SpeedControls.js';
-import { generatePlanetarySystem } from './utils/planetGenerator.js';
+
 
 const canvas = document.getElementById('galaxy');
 let stars = generateGalaxyMap();
-let explorationSystem = new ExplorationSystem(stars);
-
-// Create fleetManager AFTER stars are generated and startingSystemId is set
-let fleetManager = new FleetManager(stars);
+const stress = new URLSearchParams(location.search).has('stress');
+const engine = new SectorEngine(stars, undefined, stress ? null : loadSave());
+if(stress)engine.fillForTest();
+const persist = () => !stress && saveGame(engine);
+let selectedId=0;
+let activeSystem=null;
+let panel;
 let stopGalaxyRender = null;
 let stopSystemRender = null;
 let stopPlanetRender = null;
 let stopMoonRender = null;
 
-// Make fleetManager globally accessible for ship UI
-window.fleetManager = fleetManager;
-window.explorationSystem = explorationSystem;
+// Legacy per-ship timers are deliberately not started in the sector prototype.
+const clock = startClock(engine, () => panel?.refresh());
+window.glxyClock = clock;
+window.addEventListener('pagehide',()=>{clock.tick();persist();});
+if(!stress)setInterval(persist,15000);
 
 // Set initial camera position after galaxy generation and fleet initialization
 // Zoom 300% and center on player's starting system
@@ -38,7 +45,7 @@ try {
 }
 
 function clearUI() {
-  document.querySelectorAll('button').forEach(b => b.remove());
+  window.actionButtons = [];
 }
 
 function setGalaxyCamMiddle(focusStar = null) {
@@ -113,6 +120,8 @@ function cleanupAllRenders() {
 }
 
 function showGalaxy(focusStar = null) {
+  cleanupAllRenders();
+  activeSystem=null;
   clearUI();
   gameConfig.ui.currentView = 'galaxy';
   gameConfig.ui.currentStarId = null;
@@ -141,7 +150,7 @@ function showGalaxy(focusStar = null) {
   
   setGalaxyCamMiddle(focusStar);
   
-  const galaxyRenderResult = renderGalaxy(canvas, stars, explorationSystem, fleetManager, showStarSystem);
+  const galaxyRenderResult = renderGalaxy(canvas, stars, engine, showStarSystem);
   if (typeof galaxyRenderResult === 'function') {
     stopGalaxyRender = galaxyRenderResult;
   } else if (galaxyRenderResult && typeof galaxyRenderResult.cleanup === 'function') {
@@ -153,6 +162,12 @@ function showGalaxy(focusStar = null) {
 }
 
 function showStarSystem(star) {
+  cleanupAllRenders();
+  clearPlanetTextureCache();
+  selectedId=star.id;
+  star=engine.materialize(star.id);
+  activeSystem=star;
+  panel?.select(selectedId);
   clearUI();
   gameConfig.ui.currentView = 'starsystem';
   gameConfig.ui.currentStarId = star?.id ?? null;
@@ -187,15 +202,13 @@ function showStarSystem(star) {
     console.error('Error clearing canvas:', e);
   }
   
-  if (!star.planets) {
-    star.planets = generatePlanetarySystem(star.name, star.x, star.y, star.systemSeed);
-  }
+  // Planet data lives only in this materialized view.
 
   const returnToGalaxy = () => showGalaxy(star);
   stopSystemRender = renderStarSystem(
     canvas,
     star,
-    explorationSystem,
+    null,
     returnToGalaxy,
     // onPlanetClick
     (planet, planetIndex) => showPlanet(star, planet, planetIndex),
@@ -302,6 +315,17 @@ function showSatellite(star, planet, planetIndex, moon, moonIndex) {
   );
 }
 
-// Initial
-setStarsystemCamMiddle();
-showGalaxy();
+function refreshView() {
+  const view=gameConfig.ui.currentView, p=gameConfig.ui.currentPlanetIndex, m=gameConfig.ui.currentMoonIndex;
+  if(view==='galaxy')return; // Galaxy renderer observes engine.revision.
+  showStarSystem(stars[selectedId]);
+  const star=activeSystem;
+  if((view==='planet'||view==='satellite')&&star.planets.planets[p]){
+    const planet=star.planets.planets[p];
+    if(view==='satellite'&&planet.moons[m])showSatellite(star,planet,p,planet.moons[m],m);
+    else showPlanet(star,planet,p);
+  }
+}
+panel=createSectorPanel(engine,{onChange:refreshView,onSave:persist,onGalaxy:()=>showGalaxy(stars[selectedId]),stress});
+showStarSystem(stars[0]);
+showPlanet(activeSystem,activeSystem.planets.planets[activeSystem.homePlanet],activeSystem.homePlanet);

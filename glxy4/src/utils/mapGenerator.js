@@ -1,9 +1,9 @@
 import { gameConfig } from '../config/gameConfig.js';
 import { generateStarName, getRandomSpectralType } from './utils.js';
-import { generatePlanetarySystem } from './planetGenerator.js';
+import { WORLD_SEED, seededRandom, hash32 } from '../core/seed.js';
 
-function randomBetween(min, max) {
-  return Math.random() * (max - min) + min;
+function randomBetween(min, max, rng) {
+  return rng() * (max - min) + min;
 }
 
 function distance(a, b) {
@@ -46,8 +46,8 @@ function connectionIntersectsExisting(i, j, stars) {
   return false;
 }
 
-function pickLinkCount(chances) {
-  const rnd = Math.random();
+function pickLinkCount(chances, rng) {
+  const rnd = rng();
   let acc = 0;
   for (const [countStr, weight] of Object.entries(chances)) {
     acc += weight;
@@ -56,7 +56,8 @@ function pickLinkCount(chances) {
   return 1;
 }
 
-export function generateGalaxyMap() {
+export function generateGalaxyMap(worldSeed = WORLD_SEED) {
+  const rng = seededRandom(worldSeed);
   const {
     starCount,
     mapSize,
@@ -76,56 +77,25 @@ export function generateGalaxyMap() {
 
   // First, generate player's starting star in a good location
   const playerStartR = (innerRadius + coreRadius) / 2; // Middle zone
-  const playerStartAngle = Math.random() * 2 * Math.PI;
+  const playerStartAngle = rng() * 2 * Math.PI;
   const playerStartX = centerX + playerStartR * Math.cos(playerStartAngle);
   const playerStartY = centerY + playerStartR * Math.sin(playerStartAngle);
   
-  const playerStartName = generateStarName();
-  const playerSystemSeed = ((Math.floor(playerStartX * 1000) * 31 + Math.floor(playerStartY * 1000) * 17) >>> 0);
+  const playerStartName = generateStarName(rng);
+  const playerSystemSeed = hash32(worldSeed ^ 0);
   const playerStartStar = {
     id: 0,
     x: playerStartX,
     y: playerStartY,
     connections: [],
-    owner: gameConfig.player.id,
     name: playerStartName,
-    planets: null,
     systemSeed: playerSystemSeed,
     spectralType: 'G', // Sun-like star for player
-    explored: true
+    // Civilization is derived from sector state.
   };
-  // Generate player's starting planetary system immediately so we can assign development levels
-  try {
-    playerStartStar.planets = generatePlanetarySystem(playerStartName, playerStartX, playerStartY, playerSystemSeed);
-  } catch (e) {
-    console.warn('Failed to generate starting planetary system:', e);
-    playerStartStar.planets = playerStartStar.planets || { planets: [] };
-  }
-  // Назначаем разную степень урбанизации (0..0.2) планетам и лунам в стартовой системе
-  try {
-    const planetsArr = playerStartStar?.planets?.planets || [];
-    planetsArr.forEach((planet, pIndex) => {
-      const base = (pIndex + 1) / (planetsArr.length + 1);
-      const jitter = Math.random() * 0.2;
-      const devLevel = Math.max(0, Math.min(0.2, base * 0.2 * 0.7 + jitter * 0.3));
-      planet.developmentLevel = Number(devLevel.toFixed(3));
-      if (Array.isArray(planet.moons)) {
-        planet.moons.forEach((moon, mIndex) => {
-          const mBase = (mIndex + 1) / (planet.moons.length + 1);
-          const mJitter = Math.random() * 0.2;
-          const mDev = Math.max(0, Math.min(0.2, mBase * 0.2 * 0.6 + mJitter * 0.4));
-          moon.developmentLevel = Number(mDev.toFixed(3));
-        });
-      }
-    });
-  } catch (e) {
-    console.warn('Failed to assign development levels to starting system:', e);
-  }
-  
   stars.push(playerStartStar);
   gameConfig.player.startingSystemId = 0;
   console.log('Player starting system ID:', gameConfig.player.startingSystemId);
-  gameConfig.exploration.exploredSystems.add(0);
 
   const cellSize = minStarDistance / Math.SQRT2;
   const gridCols = Math.max(1, Math.ceil(mapSize.width / cellSize));
@@ -223,7 +193,7 @@ export function generateGalaxyMap() {
     const r = Math.hypot(x - centerX, y - centerY);
     const normalized = Math.abs(r - coreRadius) / (outerRadius - innerRadius);
     const densityFactor = 1 - Math.pow(normalized, densityPower);
-    return Math.random() <= densityFactor;
+    return rng() <= densityFactor;
   }
 
   function tooCloseToExisting(x, y) {
@@ -236,19 +206,17 @@ export function generateGalaxyMap() {
   }
 
   function addStar(x, y) {
-    const starName = generateStarName();
-    const seed = ((Math.floor(x * 1000) * 31 + Math.floor(y * 1000) * 17 + stars.length * 7) >>> 0);
+    const starName = generateStarName(rng);
+    const seed = hash32(worldSeed ^ stars.length);
     const starObj = {
       id: stars.length,
       x,
       y,
       connections: [],
-      owner: null,
       name: starName,
-      planets: null,
       systemSeed: seed,
       spectralType: getRandomSpectralType(seed),
-      explored: true
+      // No mutable civilization data on the star.
     };
     stars.push(starObj);
     gridAdd(starObj.id, x, y);
@@ -264,16 +232,16 @@ export function generateGalaxyMap() {
   const kAttempts = 20;
 
   function randomSampleInRing() {
-    const r = Math.sqrt(randomBetween(innerRadius ** 2, outerRadius ** 2));
-    const angle = Math.random() * 2 * Math.PI;
+    const r = Math.sqrt(randomBetween(innerRadius ** 2, outerRadius ** 2, rng));
+    const angle = rng() * 2 * Math.PI;
     const x = centerX + r * Math.cos(angle);
     const y = centerY + r * Math.sin(angle);
     return { x, y };
   }
 
   function candidateAround(x0, y0) {
-    const ang = Math.random() * 2 * Math.PI;
-    const rad = minStarDistance * (1 + Math.random());
+    const ang = rng() * 2 * Math.PI;
+    const rad = minStarDistance * (1 + rng());
     const x = x0 + Math.cos(ang) * rad;
     const y = y0 + Math.sin(ang) * rad;
     return { x, y };
@@ -288,7 +256,7 @@ export function generateGalaxyMap() {
       active.push(id);
       continue;
     }
-    const ai = Math.floor(Math.random() * active.length);
+    const ai = Math.floor(rng() * active.length);
     const baseIdx = active[ai];
     const base = stars[baseIdx];
     let placed = false;
@@ -303,12 +271,13 @@ export function generateGalaxyMap() {
       break;
     }
     if (!placed) {
-      active.splice(ai, 1);
+      active[ai] = active[active.length - 1];
+      active.pop();
     }
   }
 
   stars.forEach(star => {
-    const targetLinks = Math.min(pickLinkCount(corridorChances), maxLinksPerStar);
+    const targetLinks = Math.min(pickLinkCount(corridorChances, rng), maxLinksPerStar);
     if (star.connections.length >= targetLinks) return;
     const neighborsIdx = linkNeighbors(star.x, star.y, linkRadius);
     const best = [];

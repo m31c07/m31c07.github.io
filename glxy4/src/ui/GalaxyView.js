@@ -1,18 +1,19 @@
 import { gameConfig } from '../config/gameConfig.js';
 import { CanvasControls } from './CanvasControls.js';
 import WebGLRenderer from '../renderers/WebGLRenderer.js';
-import { hexToRgbArray, advanceCalendarByHours } from '../utils/utils.js';
+import { hexToRgbArray } from '../utils/utils.js';
 
 // Cache for text batch optimization (static variables)
 // Text rendering removed
 
-export function renderGalaxy(canvas, stars, explorationSystem, fleetManager, onStarClick) {
+export function renderGalaxy(canvas, stars, engine, onStarClick) {
   const { width, height } = gameConfig.galaxy.mapSize;
   
   // Initialize WebGL renderer with better error handling
   let renderer;
   let cachedStaticElements = null;
   let staticElementsDirty = true;
+  let revision = -1;
   const blinkingStars = new Set();
   let blinkTimer = 0;
   let animationFrameId;
@@ -117,7 +118,7 @@ export function renderGalaxy(canvas, stars, explorationSystem, fleetManager, onS
   // Handle star clicks with exploration logic
   function handleStarClick(star) {
     // If star is explored, immediately open the star system view
-    if (star.explored && typeof onStarClick === 'function') {
+    if (typeof onStarClick === 'function') {
       onStarClick(star);
     } else {
       // For unexplored stars, just select them
@@ -144,6 +145,7 @@ export function renderGalaxy(canvas, stars, explorationSystem, fleetManager, onS
     
     const { offsetX, offsetY, scale } = controls.getCameraState();
     
+    if(revision!==engine.revision){revision=engine.revision;staticElementsDirty=true;labelsNeedsRebuild=true;}
     // Check if camera moved
     const cameraChanged = !lastCameraState ||
       Math.abs(lastCameraState.offsetX - offsetX) > 0.1 ||
@@ -369,7 +371,7 @@ export function renderGalaxy(canvas, stars, explorationSystem, fleetManager, onS
         }
 
         let color;
-        if (star.explored) {
+        if (engine.status(star.id)>0) {
           const baseColor = star._spectralColor || hexToRgbArray(getStarColor(star.spectralType));
           const t = scale < 1 ? 0.5 : Math.min(1, (scale - 1) / 1);
           const spectral = [
@@ -386,40 +388,17 @@ export function renderGalaxy(canvas, stars, explorationSystem, fleetManager, onS
             1.0
           ];
         } else {
-          color = [0.4, 0.4, 0.4, 1];
+          color = [0.42, 0.44, 0.48, 1];
         }
         
         // Add star to batch
         starVertices.push(star.x, star.y);
+        if(engine.status(star.id)===2)color=[0.35,0.72,1,1];
         starColors.push(...color);
-        const starSizePx = 5 * scale;
+        const starSizePx = Math.max(1,5 * scale);
         starSizes.push(starSizePx); // scale-dependent star size
 
-        // Ownership ring around owned stars (empire color)
-        if (star.owner != null) {
-          const segments = 24;
-          const empireColor = hexToRgbArray(gameConfig.empireColors[star.owner]);
-          const starRadiusPx = starSizePx ;
-          const ringRadiusPx = (starRadiusPx) ;
-          const ringRadiusWorld = starSizePx / scale;
-          const ringVerts = [];
-          for (let i = 0; i < segments; i++) {
-            const a1 = (i / segments) * Math.PI * 2;
-            const a2 = ((i + 1) / segments) * Math.PI * 2;
-            const x1 = star.x + Math.cos(a1) * ringRadiusWorld;
-            const y1 = star.y + Math.sin(a1) * ringRadiusWorld;
-            const x2 = star.x + Math.cos(a2) * ringRadiusWorld;
-            const y2 = star.y + Math.sin(a2) * ringRadiusWorld;
-            ringVerts.push(x1, y1, x2, y2);
-          }
-          scene.objects.push({
-            type: 'lineBatch',
-            vertices: ringVerts,
-            vertexCount: ringVerts.length / 2,
-            drawMode: renderer.gl.LINES,
-            color: empireColor
-          });
-        }
+
       }
     });
     
@@ -543,9 +522,9 @@ export function renderGalaxy(canvas, stars, explorationSystem, fleetManager, onS
       const sy = star.y * scale + offsetY;
       const label = star.name || gameConfig.exploration.unexploredSystemName;
       let color = '#FFFFFF';
-      if (star.owner != null) {
-        color = gameConfig.empireColors[star.owner] || '#FFFFFF';
-      } else if (!star.explored) {
+      if (engine.status(star.id)===2) {
+        color = '#70baff';
+      } else if (engine.status(star.id)===0) {
         color = 'rgba(200,200,200,0.85)';
       }
       labelsCtx.fillStyle = 'rgba(0,0,0,0.6)';
@@ -558,14 +537,6 @@ export function renderGalaxy(canvas, stars, explorationSystem, fleetManager, onS
 
   // Запуск анимации - OPTIMIZED with frame limiting
   function renderLoop() {
-    const now = performance.now();
-    const dt = (now - lastUpdateTime) / 1000;
-    lastUpdateTime = now;
-    const speed = Math.max(0, Number(gameConfig?.ui?.simulationSpeed ?? 1));
-    const secondsPerGameHour = Math.max(0.001, Number(gameConfig?.ui?.secondsPerGameHour ?? 1));
-    const hoursDelta = (dt * speed) / secondsPerGameHour;
-    advanceCalendarByHours(hoursDelta);
-    gameConfig.ui.simulationPaused = speed === 0;
     draw();
     animationFrameId = requestAnimationFrame(renderLoop);
   }

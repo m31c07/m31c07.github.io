@@ -504,6 +504,11 @@ generateTexture() {
 // Кеширование текстур
 // ----------------------
 const textureCache = new Map();
+const MAX_TEXTURES=24;
+function cacheTexture(key,canvas){
+  textureCache.set(key,canvas);
+  while(textureCache.size>MAX_TEXTURES)textureCache.delete(textureCache.keys().next().value);
+}
 
 export function generatePlanetTexture(systemSeed, planetIndex, planetType, size=512, moonIndex=0, developmentLevel=0){
   const cacheKey = `${systemSeed >>> 0}_${planetIndex}_${moonIndex}_${planetType}_${size}_${developmentLevel}`;
@@ -511,7 +516,7 @@ export function generatePlanetTexture(systemSeed, planetIndex, planetType, size=
 
   const generator = new ProceduralPlanetTexture(systemSeed, planetIndex, planetType, size, moonIndex, developmentLevel);
   const texture = generator.generateTexture();
-  textureCache.set(cacheKey, texture);
+  cacheTexture(cacheKey, texture);
   return texture;
 }
 
@@ -588,6 +593,7 @@ export function generatePlanetTextureAsync(systemSeed, planetIndex, planetType, 
   }
   return new Promise((resolve) => {
     function step(){
+      if(opts.signal?.aborted){resolve(null);return;}
       processChunk();
       if (y < size){
         if (typeof window.requestIdleCallback === 'function') {
@@ -607,7 +613,7 @@ export function generatePlanetTextureAsync(systemSeed, planetIndex, planetType, 
         canvas._cityMask = cityMask;
         canvas._developmentLevel = generator.developmentLevel;
         canvas._seed = generator.seed;
-        textureCache.set(cacheKey, canvas);
+        cacheTexture(cacheKey, canvas);
         resolve(canvas);
       }
     }

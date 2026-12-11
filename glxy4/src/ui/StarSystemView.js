@@ -2,10 +2,11 @@
 import { gameConfig } from '../config/gameConfig.js';
 import { CanvasControls } from './CanvasControls.js';
 import WebGLRenderer from '../renderers/WebGLRenderer.js';
-import { hexToRgbArray, advanceCalendarByHours, computeTotalHours } from '../utils/utils.js';
+import { hexToRgbArray, computeTotalHours } from '../utils/utils.js';
 import { generatePlanetTexture, generatePlanetTextureAsync } from '../utils/proceduralTextures.js';
 
 export function renderStarSystem(canvas, star, explorationSystem, onBack, onPlanetClick = () => {}, onMoonClick = () => {}) {
+  const textureAbort = new AbortController();
   const debug = !!(gameConfig && gameConfig.debug);
   if (debug) console.log('StarSystemView: Starting render for star:', star);
   
@@ -130,8 +131,9 @@ export function renderStarSystem(canvas, star, explorationSystem, onBack, onPlan
         size,
         texIndex,
         devLevel,
-        { chunkRows: 12 }
+        { chunkRows: 12, signal: textureAbort.signal }
       ).then((tex) => {
+        if(textureAbort.signal.aborted || !tex)return;
         if (isPlanet) {
           p._texCanvasHigh = tex;
           if (p._texCanvasLow && p._texCanvasLow !== tex) {
@@ -149,6 +151,7 @@ export function renderStarSystem(canvas, star, explorationSystem, onBack, onPlan
           }
         }
       }).finally(() => {
+        if(textureAbort.signal.aborted)return;
         isTextureGenRunning = false;
         if (textureUpgradePtr < textureUpgradeQueue.length) scheduleNext();
       });
@@ -377,7 +380,7 @@ export function renderStarSystem(canvas, star, explorationSystem, onBack, onPlan
     const effectiveDelta = timeDelta * speed;
     const secondsPerGameHour = Math.max(0.001, Number(gameConfig?.ui?.secondsPerGameHour ?? 1));
     const hoursDelta = effectiveDelta / secondsPerGameHour;
-    const totalHours = advanceCalendarByHours(hoursDelta);
+    const totalHours = computeTotalHours();
     gameConfig.ui.simulationPaused = speed === 0;
     window.actionButtons = [];
     
@@ -619,6 +622,7 @@ export function renderStarSystem(canvas, star, explorationSystem, onBack, onPlan
 
   
   function cleanup() {
+    textureAbort.abort();
     cancelAnimationFrame(animationId);
     controls.destroy();
     if (renderer) {

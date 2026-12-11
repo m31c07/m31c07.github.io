@@ -53,7 +53,8 @@ function makeButton(label, title, value) {
   btn.addEventListener('click', (e) => {
     e.stopPropagation();
     const val = Number(btn.getAttribute('data-value'));
-    gameConfig.ui.simulationSpeed = val;
+    if(window.glxyClock)window.glxyClock.setSpeed(val);
+    else gameConfig.ui.simulationSpeed = val;
     gameConfig.ui.simulationPaused = val === 0; // compatibility
     updateActive(btn.parentElement, val);
   });

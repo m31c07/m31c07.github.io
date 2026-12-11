@@ -3,7 +3,7 @@ import { generatePlanetTexture, generatePlanetTextureAsync } from '../utils/proc
 import WebGLRenderer from '../renderers/WebGLRenderer.js';
 import { CanvasControls } from './CanvasControls.js';
 import { gameConfig } from '../config/gameConfig.js';
-import { hexToRgbArray, advanceCalendarByHours, computeTotalHours } from '../utils/utils.js';
+import { hexToRgbArray, computeTotalHours } from '../utils/utils.js';
 
 
 // getPlanetColor is imported from StarSystemView.js
@@ -20,6 +20,7 @@ import { hexToRgbArray, advanceCalendarByHours, computeTotalHours } from '../uti
 
 // src/ui/PlanetView.js
 export function renderPlanetScreen(canvas, star, planet, planetIndex, onGalaxy, onSystem, onPlanet, onMoonClick = () => {}) {
+  const textureAbort = new AbortController();
   const renderer = new WebGLRenderer(canvas);
   const controls = new CanvasControls(canvas, planet, {
     renderer,
@@ -161,14 +162,16 @@ export function renderPlanetScreen(canvas, star, planet, planetIndex, onGalaxy, 
           pvTexSizes.planet,
           0,
           planet.developmentLevel ?? 0,
-          { chunkRows: 12 }
+          { chunkRows: 12, signal: textureAbort.signal }
         ).then((tex) => {
+        if(textureAbort.signal.aborted || !tex)return;
           planet._texCanvasHigh = tex;
           if (planet._texCanvasLow && planet._texCanvasLow !== tex) {
             try { renderer.deleteTextureForCanvas(planet._texCanvasLow); } catch (_) {}
             planet._texCanvasLow = null;
           }
         }).finally(() => {
+        if(textureAbort.signal.aborted)return;
           isTextureGenRunning = false;
           if (textureUpgradePtr < textureUpgradeQueue.length) scheduleNext();
         });
@@ -182,14 +185,16 @@ export function renderPlanetScreen(canvas, star, planet, planetIndex, onGalaxy, 
             pvTexSizes.moon,
             item.mIndex + 1,
             m.developmentLevel ?? 0,
-            { chunkRows: 12 }
+            { chunkRows: 12, signal: textureAbort.signal }
           ).then((tex) => {
+        if(textureAbort.signal.aborted || !tex)return;
             m._texCanvasHigh = tex;
             if (m._texCanvasLow && m._texCanvasLow !== tex) {
               try { renderer.deleteTextureForCanvas(m._texCanvasLow); } catch (_) {}
               m._texCanvasLow = null;
             }
           }).finally(() => {
+        if(textureAbort.signal.aborted)return;
             isTextureGenRunning = false;
             if (textureUpgradePtr < textureUpgradeQueue.length) scheduleNext();
           });
@@ -231,7 +236,7 @@ export function renderPlanetScreen(canvas, star, planet, planetIndex, onGalaxy, 
     const speed = Math.max(0, Number(gameConfig?.ui?.simulationSpeed ?? 1));
     const secondsPerGameHour = Math.max(0.001, Number(gameConfig?.ui?.secondsPerGameHour ?? 1));
     const hoursDelta = (dt * speed) / secondsPerGameHour;
-    const totalHours = advanceCalendarByHours(hoursDelta);
+    const totalHours = computeTotalHours();
     gameConfig.ui.simulationPaused = speed === 0;
     const { offsetX, offsetY, scale } = controls.getCameraState();
     const cameraChanged = !lastCameraState || Math.abs(lastCameraState.offsetX - offsetX) > 0.1 || Math.abs(lastCameraState.offsetY - offsetY) > 0.1 || Math.abs(lastCameraState.scale - scale) > 0.001;
@@ -325,7 +330,8 @@ export function renderPlanetScreen(canvas, star, planet, planetIndex, onGalaxy, 
     
   }
 
-  function cleanup() { 
+  function cleanup() {
+    textureAbort.abort(); 
     cancelAnimationFrame(animationId); 
     controls.destroy(); 
     // Clear interactive areas to avoid stale click targets after teardown
@@ -363,6 +369,7 @@ export function renderPlanetScreen(canvas, star, planet, planetIndex, onGalaxy, 
 }
 
 export function renderMoonScreen(canvas, star, planet, planetIndex, moon, moonIndex, onGalaxy, onSystem, onPlanet) {
+  const textureAbort = new AbortController();
   const renderer = new WebGLRenderer(canvas);
   const controls = new CanvasControls(canvas, moon, {
     renderer,
@@ -503,14 +510,16 @@ export function renderMoonScreen(canvas, star, planet, planetIndex, moon, moonIn
           satTexSizes.planet,
           0,
           planet.developmentLevel ?? 0,
-          { chunkRows: 12 }
+          { chunkRows: 12, signal: textureAbort.signal }
         ).then((tex) => {
+        if(textureAbort.signal.aborted || !tex)return;
           planet._texCanvasHigh = tex;
           if (planet._texCanvasLow && planet._texCanvasLow !== tex) {
             try { renderer.deleteTextureForCanvas(planet._texCanvasLow); } catch (_) {}
             planet._texCanvasLow = null;
           }
         }).finally(() => {
+        if(textureAbort.signal.aborted)return;
           isTextureGenRunning = false;
           if (textureUpgradePtr < textureUpgradeQueue.length) scheduleNext();
         });
@@ -522,14 +531,16 @@ export function renderMoonScreen(canvas, star, planet, planetIndex, moon, moonIn
           satTexSizes.moon,
           moonIndex + 1,
           moon.developmentLevel ?? 0,
-          { chunkRows: 12 }
+          { chunkRows: 12, signal: textureAbort.signal }
         ).then((tex) => {
+        if(textureAbort.signal.aborted || !tex)return;
           moon._texCanvasHigh = tex;
           if (moon._texCanvasLow && moon._texCanvasLow !== tex) {
             try { renderer.deleteTextureForCanvas(moon._texCanvasLow); } catch (_) {}
             moon._texCanvasLow = null;
           }
         }).finally(() => {
+        if(textureAbort.signal.aborted)return;
           isTextureGenRunning = false;
           if (textureUpgradePtr < textureUpgradeQueue.length) scheduleNext();
         });
@@ -554,7 +565,7 @@ export function renderMoonScreen(canvas, star, planet, planetIndex, moon, moonIn
     const speed = Math.max(0, Number(gameConfig?.ui?.simulationSpeed ?? 1));
     const secondsPerGameHour = Math.max(0.001, Number(gameConfig?.ui?.secondsPerGameHour ?? 1));
     const hoursDelta = (dt * speed) / secondsPerGameHour;
-    const totalHours = advanceCalendarByHours(hoursDelta);
+    const totalHours = computeTotalHours();
     gameConfig.ui.simulationPaused = speed === 0; // keep compatibility
 
     const targetFps = Number(gameConfig?.ui?.targetFps ?? 60);
@@ -658,7 +669,8 @@ export function renderMoonScreen(canvas, star, planet, planetIndex, moon, moonIn
     labelsCtxMoon.fillText(planetText, (psx + 12), (psy - 4));
   }
 
-  function cleanup() { 
+  function cleanup() {
+    textureAbort.abort(); 
     cancelAnimationFrame(animationId); 
     controls.destroy(); 
     // Clear interactive areas to avoid stale click targets after teardown

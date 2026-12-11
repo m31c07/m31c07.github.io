@@ -7,16 +7,16 @@ export function hexToRgbArray(hex) {
     return [r, g, b, 1.0];
 }
 
-export function generateStarName() {
+export function generateStarName(rng = Math.random) {
   const syllables = [
     "an", "ar", "bi", "cor", "del", "el", "far", "gal", "hel", "in",
     "jen", "kel", "lor", "mor", "nel", "or", "pil", "qir", "ral", "sin",
     "tor", "ul", "ven", "wor", "xel", "yor", "zen"
   ];
-  const count = Math.floor(Math.random() * 2) + 2;
+  const count = Math.floor(rng() * 2) + 2;
   let name = "";
   for (let i = 0; i < count; i++) {
-    name += syllables[Math.floor(Math.random() * syllables.length)];
+    name += syllables[Math.floor(rng() * syllables.length)];
   }
   return name.charAt(0).toUpperCase() + name.slice(1);
 }
@@ -82,11 +82,13 @@ export function advanceCalendarByHours(hoursDelta) {
   const mpY = Number(cal.monthsPerYear ?? 12);
   const dpM = Number(cal.daysPerMonth ?? 30);
   const hpD = Number(cal.hoursPerDay ?? 24);
-  cal.hour = Number(cal.hour ?? 0) + Number(hoursDelta || 0);
-  while (cal.hour >= hpD) { cal.hour -= hpD; cal.day += 1; }
-  while (cal.day >= dpM) { cal.day -= dpM; cal.month += 1; }
-  while (cal.month >= mpY) { cal.month -= mpY; cal.year += 1; }
-  return ((cal.year * mpY + cal.month) * dpM + cal.day) * hpD + cal.hour;
+  const total = Math.max(0, computeTotalHours() + Number(hoursDelta || 0));
+  const day = Math.floor(total / hpD);
+  cal.year = Math.floor(day / (mpY * dpM));
+  cal.month = Math.floor(day / dpM) % mpY;
+  cal.day = day % dpM;
+  cal.hour = total % hpD;
+  return total;
 }
 
 export function computeTotalHours() {
