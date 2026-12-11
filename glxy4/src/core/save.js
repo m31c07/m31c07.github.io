@@ -1,4 +1,4 @@
-const KEY='glxy4-sector-save-v1';
+const KEY='glxy4-sector-save-v2';
 export function loadSave() {
   try {return JSON.parse(localStorage.getItem(KEY)||'null');}
   catch(e){console.warn('Save unavailable',e);return null;}

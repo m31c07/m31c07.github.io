@@ -136,6 +136,8 @@ function cleanupAllRenders() {
 }
 
 function showGalaxy(focusStar = null) {
+  if(focusStar)selectedId=focusStar.id;
+  focusStar=stars[selectedId];
   cleanupAllRenders();
   activeSystem=null;
   clearUI();
@@ -164,9 +166,19 @@ function showGalaxy(focusStar = null) {
     console.error('Error clearing canvas:', e);
   }
   
-  setGalaxyCamMiddle(focusStar);
-  
-  const galaxyRenderResult = renderGalaxy(canvas, stars, engine, showStarSystem);
+  // Fit the selected sector's footprint, not just the selected star.
+  const meta=engine.preview(selectedId);
+  if(meta){
+    const xs=meta.ids.map(id=>stars[id].x),ys=meta.ids.map(id=>stars[id].y);
+    const left=Math.min(...xs),right=Math.max(...xs),top=Math.min(...ys),bottom=Math.max(...ys);
+    const vw=Math.max(180,innerWidth-60),vh=Math.max(180,innerHeight*(innerWidth<600?.48:.76));
+    const scale=Math.max(gameConfig.ui.zoomLimits.min,Math.min(3,vw/(right-left+120),vh/(bottom-top+120)));
+    gameConfig.ui.galaxyCamera.scale=scale;
+    setGalaxyCamMiddle({x:(left+right)/2,y:(top+bottom)/2});
+    if(innerWidth<600)gameConfig.ui.galaxyCamera.offsetY-=innerHeight*.16;
+  }else setGalaxyCamMiddle(focusStar);
+  panel?.select(selectedId,'galaxy');
+  const galaxyRenderResult = renderGalaxy(canvas, stars, engine, star=>{selectedId=star.id;panel?.select(selectedId,'galaxy');},selectedId);
   if (typeof galaxyRenderResult === 'function') {
     stopGalaxyRender = galaxyRenderResult;
   } else if (galaxyRenderResult && typeof galaxyRenderResult.cleanup === 'function') {
@@ -183,7 +195,7 @@ function showStarSystem(star) {
   selectedId=star.id;
   star=engine.materialize(star.id);
   activeSystem=star;
-  panel?.select(selectedId);
+  panel?.select(selectedId,'starsystem');
   clearUI();
   gameConfig.ui.currentView = 'starsystem';
   gameConfig.ui.currentStarId = star?.id ?? null;
@@ -234,6 +246,7 @@ function showStarSystem(star) {
 }
 
 function showPlanet(star, planet, planetIndex) {
+  panel?.setView('planet');
   clearUI();
   gameConfig.ui.currentView = 'planet';
   gameConfig.ui.currentStarId = star?.id ?? null;
@@ -282,6 +295,7 @@ function showPlanet(star, planet, planetIndex) {
 }
 
 function showSatellite(star, planet, planetIndex, moon, moonIndex) {
+  panel?.setView('satellite');
   clearUI();
   gameConfig.ui.currentView = 'satellite';
   gameConfig.ui.currentStarId = star?.id ?? null;
@@ -342,6 +356,10 @@ function refreshView() {
     else showPlanet(star,planet,p);
   }
 }
-panel=createSectorPanel(engine,{onChange:refreshView,onSave:persist,onGalaxy:()=>showGalaxy(stars[selectedId]),stress});
-showStarSystem(stars[0]);
-showPlanet(activeSystem,activeSystem.planets.planets[activeSystem.homePlanet],activeSystem.homePlanet);
+function goHome(){
+  showStarSystem(stars[0]);
+  showPlanet(activeSystem,activeSystem.planets.planets[activeSystem.homePlanet],activeSystem.homePlanet);
+}
+panel=createSectorPanel(engine,{onChange:refreshView,onSave:persist,onGalaxy:id=>showGalaxy(stars[id]),
+  onOpen:id=>showStarSystem(stars[id]),onHome:goHome,onFrontier:id=>showGalaxy(stars[id]),stress});
+if(stress)showGalaxy(stars[0]);else goHome();

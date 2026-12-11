@@ -1,585 +1,113 @@
 import { gameConfig } from '../config/gameConfig.js';
 import { CanvasControls } from './CanvasControls.js';
 import WebGLRenderer from '../renderers/WebGLRenderer.js';
-import { hexToRgbArray } from '../utils/utils.js';
 
-// Cache for text batch optimization (static variables)
-// Text rendering removed
-
-export function renderGalaxy(canvas, stars, engine, onStarClick) {
-  const { width, height } = gameConfig.galaxy.mapSize;
-  
-  // Initialize WebGL renderer with better error handling
-  let renderer;
-  let cachedStaticElements = null;
-  let staticElementsDirty = true;
-  let revision = -1;
-  const blinkingStars = new Set();
-  let blinkTimer = 0;
-  let animationFrameId;
-  let selectedStar = null;
-  let lastFrameTime = 0;
-  let starsLookupMap = new Map();
-  let lastCameraState = null;
-  let lastUpdateTime = performance.now();
-  let labelsRenderList = null;
-  let labelsRenderPtr = 0;
-  let labelsNeedsRebuild = true;
-  // Canvas для подписей звёзд (оверлей 2D поверх WebGL)
-  let labelsCanvas = null;
-  let labelsCtx = null;
-  try {
-    // Ensure canvas is visible and has size
-    if (canvas.clientWidth === 0 || canvas.clientHeight === 0) {
-      console.warn('Canvas has zero size, forcing resize');
-      canvas.width = window.innerWidth;
-      canvas.height = window.innerHeight;
-    }
-    
-    renderer = new WebGLRenderer(canvas);
-    console.log('WebGL renderer initialized');
-  } catch (error) {
-    console.error('WebGL initialization failed:', error);
-    throw error;
+// A spatial lookup is derived once per generated galaxy, not saved.
+const indexes=new WeakMap();
+function indexFor(stars){
+  if(indexes.has(stars))return indexes.get(stars);
+  const cell=512,buckets=new Map();
+  for(const s of stars){
+    const key=Math.floor(s.x/cell)+':'+Math.floor(s.y/cell);
+    if(!buckets.has(key))buckets.set(key,[]);
+    buckets.get(key).push(s);
   }
-  // Установка размеров canvas
-  function resizeCanvas() {
-    canvas.width = window.innerWidth;
-    canvas.height = window.innerHeight;
-    renderer.setSize(canvas.width, canvas.height);
-    // Синхронизируем размер оверлея с основным канвасом
-    if (labelsCanvas) {
-      labelsCanvas.width = canvas.width;
-      labelsCanvas.height = canvas.height;
+  const query=(l,t,r,b)=>{
+    const x0=Math.floor(l/cell),x1=Math.floor(r/cell),y0=Math.floor(t/cell),y1=Math.floor(b/cell);
+    if((x1-x0+1)*(y1-y0+1)>buckets.size*2)return stars;
+    const list=[];
+    for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++){
+      const group=buckets.get(x+':'+y);if(group)list.push(...group);
     }
-    staticElementsDirty = true;
-    lastCameraState = null;
-    try { draw(); } catch (_) {}
-  }
-  resizeCanvas();
-  window.addEventListener('resize', resizeCanvas);
-
-  // Создаём оверлей для 2D-текста
-  labelsCanvas = document.createElement('canvas');
-  labelsCanvas.id = 'labels-overlay';
-  labelsCanvas.style.position = 'fixed';
-  labelsCanvas.style.top = '0';
-  labelsCanvas.style.left = '0';
-  labelsCanvas.style.pointerEvents = 'none';
-  labelsCanvas.width = canvas.width;
-  labelsCanvas.height = canvas.height;
-  document.body.appendChild(labelsCanvas);
-  labelsCtx = labelsCanvas.getContext('2d');
-  labelsCtx.textBaseline = 'middle';
-  labelsCtx.font = '12px Arial';
-
-    // Create controls after ensuring canvas is ready
-    const controls = new CanvasControls(canvas, stars, {
-      renderer,
-      width, height,
-      onPan: () => {},
-      onZoom: () => {},
-      onStarClick: (star) => handleStarClick(star),
-      onEmptySpaceClick: () => handleEmptySpaceClick(),
-      cameraKey: 'galaxyCamera',
-      panBounds: {
-        centerX: width / 2,
-        centerY: height / 2,
-        limit: Math.max(0, Number(gameConfig?.galaxy?.outerRadius ?? 0) * 1.0)
-      },
-      zoomLimits: gameConfig?.ui?.zoomLimits || { min: 0.01, max: 2.0 },
-      initialState: {
-        offsetX: gameConfig.ui.galaxyCamera.offsetX,
-        offsetY: gameConfig.ui.galaxyCamera.offsetY,
-        scale: gameConfig.ui.galaxyCamera.scale
-      }
-    });
-
-  // Simple text cache - only for text rendering
-  // Text rendering removed
-  
-  // Simple function to get text cache key
-  // Text rendering removed
-  
-  // Get exploration hash for cache invalidation
-  // Text rendering removed
-  
-  
-  
-  // Build lookup map for performance
-  stars.forEach(star => {
-    starsLookupMap.set(star.id, star);
-    if (!star._spectralColor) {
-      const c = hexToRgbArray(getStarColor(star.spectralType));
-      star._spectralColor = c;
-    }
+    return list;
+  };
+  indexes.set(stars,query);return query;
+}
+const colors={owned:[.35,.83,1,1],surveyed:[.52,.70,.91,1],planned:[.76,.59,.28,1],neutral:[.36,.40,.46,1],capital:[.98,.85,.48,1]};
+export function renderGalaxy(canvas,stars,engine,onStarClick,initialId=0){
+  const renderer=new WebGLRenderer(canvas),query=indexFor(stars);
+  let selected=initialId,dirty=true,revision=-1,last=null,frame=0,closed=false;
+  const overlay=document.createElement('canvas');
+  overlay.id='labels-overlay';overlay.style.cssText='position:fixed;inset:0;pointer-events:none';
+  document.body.append(overlay);const ctx=overlay.getContext('2d');
+  const {width,height}=gameConfig.galaxy.mapSize;
+  const controls=new CanvasControls(canvas,stars,{
+    renderer,width,height,cameraKey:'galaxyCamera',
+    panBounds:{centerX:width/2,centerY:height/2,limit:gameConfig.galaxy.outerRadius},
+    zoomLimits:gameConfig.ui.zoomLimits,
+    onStarClick:star=>{selected=star.id;dirty=true;onStarClick?.(star);},
+    onEmptySpaceClick:()=>{}
   });
-  
-  // Handle star clicks with exploration logic
-  function handleStarClick(star) {
-    // If star is explored, immediately open the star system view
-    if (typeof onStarClick === 'function') {
-      onStarClick(star);
-    } else {
-      // For unexplored stars, just select them
-      selectedStar = star;
+  // CanvasControls uses its own star hit test. Replace the full scan with
+  // a local query and nearest selection in a 12px tap radius.
+  controls._checkStarHit=(x,y)=>{
+    const scale=controls.getCameraState().scale;
+    const radius=Math.min(200,12/scale);
+    let best=null,d2=radius*radius;
+    for(const s of query(x-radius,y-radius,x+radius,y+radius)){
+      const d=(s.x-x)**2+(s.y-y)**2;if(d<d2){best=s;d2=d;}
     }
+    return best;
+  };
+  function resize(){
+    canvas.width=innerWidth;canvas.height=innerHeight;renderer.setSize(canvas.width,canvas.height);
+    overlay.width=canvas.width;overlay.height=canvas.height;dirty=true;
   }
-  
-  function handleEmptySpaceClick() {
-    // Deselect star when clicking on empty space
-    if (selectedStar) {
-      selectedStar = null;
+  function draw(){
+    const {offsetX,offsetY,scale}=controls.getCameraState();
+    if(engine.revision!==revision){revision=engine.revision;dirty=true;}
+    if(!last||last.offsetX!==offsetX||last.offsetY!==offsetY||last.scale!==scale){dirty=true;last={offsetX,offsetY,scale};}
+    if(!dirty)return;dirty=false;
+    const w=canvas.width,h=canvas.height;
+    const l=-offsetX/scale,t=-offsetY/scale,r=l+w/scale,b=t+h/scale;
+    const margin=220;
+    const visible=query(l-margin,t-margin,r+margin,b+margin).filter(s=>s.x>=l-margin&&s.x<=r+margin&&s.y>=t-margin&&s.y<=b+margin);
+    const meta=engine.preview(selected), selectedIds=meta?.distances;
+    const lines=[],sectorLines=[],verts=[],cols=[],sizes=[];
+    const linkZoom=scale>gameConfig.ui.hyperlaneZoomHideThreshold;
+    for(const s of visible){
+      const inSelection=selectedIds?.has(s.id);
+      if(linkZoom||inSelection){
+        for(const n of s.connections){
+          if(n<=s.id)continue;const other=stars[n];if(!other)continue;
+          if(inSelection&&selectedIds.has(n))sectorLines.push(s.x,s.y,other.x,other.y);
+          else if(linkZoom)lines.push(s.x,s.y,other.x,other.y);
+        }
+      }
+      const st=engine.status(s.id),assigned=engine.meta(s.id);
+      const capital=assigned?.capital===s.id||meta?.capital===s.id;
+      const color=capital?colors.capital:st===2?colors.owned:st===1?colors.surveyed:inSelection?colors.planned:assigned?[.29,.40,.48,1]:colors.neutral;
+      verts.push(s.x,s.y);cols.push(...color);
+      sizes.push(capital?Math.max(4,Math.min(16,7*scale)):Math.max(inSelection?3:1,Math.min(10,4*scale)));
     }
-  }
-
-  // Main optimized draw function
-  function draw() {
-    const currentTime = performance.now();
-    const targetFps = Number(gameConfig?.ui?.targetFps ?? 60);
-    const minFrameMs = 1000 / targetFps;
-    if (currentTime - lastFrameTime < minFrameMs) {
-      return;
+    const scene={objects:[]};
+    function lineBatch(vertices,color){if(vertices.length)scene.objects.push({type:'lineBatch',vertices,vertexCount:vertices.length/2,drawMode:renderer.gl.LINES,color});}
+    lineBatch(lines,[.20,.24,.31,1]);lineBatch(sectorLines,[.86,.64,.27,1]);
+    if(verts.length)scene.objects.push({type:'pointBatch',vertices:verts,colors:cols,sizes,vertexCount:verts.length/2});
+    const s=stars[selected];if(s){
+      const ring=[],rad=12/scale;
+      for(let i=0;i<32;i++){
+        const a=i/32*Math.PI*2,c=(i+1)/32*Math.PI*2;
+        ring.push(s.x+Math.cos(a)*rad,s.y+Math.sin(a)*rad,s.x+Math.cos(c)*rad,s.y+Math.sin(c)*rad);
+      }
+      lineBatch(ring,[1,1,1,1]);
     }
-    lastFrameTime = currentTime;
-    
-    const { offsetX, offsetY, scale } = controls.getCameraState();
-    
-    if(revision!==engine.revision){revision=engine.revision;staticElementsDirty=true;labelsNeedsRebuild=true;}
-    // Check if camera moved
-    const cameraChanged = !lastCameraState ||
-      Math.abs(lastCameraState.offsetX - offsetX) > 0.1 ||
-      Math.abs(lastCameraState.offsetY - offsetY) > 0.1 ||
-      Math.abs(lastCameraState.scale - scale) > 0.001;
-    
-    // Only render if camera changed
-    if (!cameraChanged && !staticElementsDirty && !selectedStar) {
-      if(labelsNeedsRebuild || (labelsRenderList && labelsRenderPtr < labelsRenderList.length))drawStarLabels();
-      return;
-    }
-    if (cameraChanged) {
-      lastCameraState = { offsetX, offsetY, scale };
-      staticElementsDirty = true;
-      labelsNeedsRebuild = true;
-    }
-    
-    // Clear action buttons
-    window.actionButtons = [];
-    
-    // Prepare projection matrix
-    const projectionMatrix = new Float32Array([
-      2 / canvas.width, 0, 0, 0,
-      0, -2 / canvas.height, 0, 0,
-      0, 0, 1, 0,
-      -1, 1, 0, 1
-    ]);
-    
-    // Prepare view matrix for WebGL
-    const viewMatrix = new Float32Array([
-      scale, 0, 0, 0,
-      0, scale, 0, 0,
-      0, 0, 1, 0,
-      offsetX, offsetY, 0, 1
-    ]);
-    
-    renderer.setCamera(projectionMatrix, viewMatrix);
-    
-    // Prepare scene objects
-    const scene = { objects: [] };
-    
-    // Draw static elements (stars, hyperlanes)
-    if (staticElementsDirty) {
-      drawStaticElements(scene);
-      staticElementsDirty = false;
-    } else {
-      drawStaticFromCache(scene);
-    }
-    
-    // Draw dynamic elements
-    drawDynamicElements(scene);
-    
-    // Render entire scene
+    renderer.setCamera(new Float32Array([2/w,0,0,0,0,-2/h,0,0,0,0,1,0,-1,1,0,1]),new Float32Array([scale,0,0,0,0,scale,0,0,0,0,1,0,offsetX,offsetY,0,1]));
     renderer.render(scene);
-
-    // Рисуем названия звёзд поверх WebGL
-    drawStarLabels();
-  }
-
-  function drawStaticElements(scene) {
-    updateBlinkingStarsOptimized();
-    drawHyperlanesOptimized(scene);
-    drawStarsOptimized(scene);
-    
-    // Cache static elements for reuse
-    cachedStaticElements = [...scene.objects];
-  }
-  
-  function drawStaticFromCache(scene) {
-    // Use cached static elements - NO redundant recalculation
-    if (cachedStaticElements) {
-      scene.objects.push(...cachedStaticElements);
-    } else {
-      drawStaticElements(scene);
+    ctx.clearRect(0,0,w,h);ctx.font='12px Arial';ctx.textBaseline='middle';
+    let count=0;
+    for(const star of visible){
+      const isCapital=engine.meta(star.id)?.capital===star.id||meta?.capital===star.id;
+      const selectedLabel=star.id===selected||meta?.capital===star.id;
+      if(!selectedLabel&&(!gameConfig.ui.showStarLabels||scale<1.6||count>=400))continue;
+      const x=star.x*scale+offsetX,y=star.y*scale+offsetY;
+      if(x<0||x>w||y<0||y>h)continue;
+      const label=(isCapital?'★ ':'')+star.name+(selectedLabel&&star.id===meta?.capital?' · столица':'');
+      ctx.fillStyle='#06101b';ctx.fillText(label,x+10,y-9);
+      ctx.fillStyle=isCapital?'#f9da7a':star.id===selected?'#fff':'#c6d1e0';ctx.fillText(label,x+9,y-10);count++;
     }
   }
-  
-  function drawDynamicElements(scene) {
-    // Draw selected star highlight
-    if (selectedStar) {
-      const currentTime = performance.now();
-      const speed = Math.max(0, Number(gameConfig?.ui?.simulationSpeed ?? 1));
-      const freq = 0.003 * speed; // lowered base frequency; scales with global speed
-      // Main highlight
-      scene.objects.push({
-         vertices: [selectedStar.x, selectedStar.y],
-         vertexCount: 1,
-         drawMode: renderer.gl.POINTS,
-         color: [0.29, 0.56, 0.89, 1.0], // #4a90e2
-
-        pointSize: 8 * controls.getCameraState().scale
-       });
-      
-      // Pulsing effect
-      const basePulse = 10;
-      const pulseRadius = (basePulse + (speed > 0 ? Math.sin(currentTime * freq) * 2 : 0)) * controls.getCameraState().scale;
-      scene.objects.push({
-         vertices: [selectedStar.x, selectedStar.y],
-         vertexCount: 1,
-         drawMode: renderer.gl.POINTS,
-         color: [0.29, 0.56, 0.89, 0.4], // #4a90e2 with alpha
-         pointSize: pulseRadius
-       });
-    }
-  }
-  
-  function updateBlinkingStarsOptimized() {
-    const speed = Math.max(0, Number(gameConfig?.ui?.simulationSpeed ?? 1));
-    if (speed === 0) {
-      // Pause blinking animation progression when speed is 0
-      return;
-    }
-    blinkTimer--;
-    const now = performance.now();
-    if (blinkTimer <= 0) {
-      // Reduce blinking frequency overall
-      blinkTimer = 900 + Math.floor(Math.random() * 1200);
-      
-      // Simple approach - just pick random stars from all stars
-      const count = Math.min(1 + Math.floor(Math.random() * 3), stars.length);
-      for (let i = 0; i < count; i++) {
-        const star = stars[Math.floor(Math.random() * stars.length)];
-        if (!blinkingStars.has(star.id)) {
-          blinkingStars.add(star.id);
-          star._blinkStartTime = now;
-          star.blinkProgress = 0;
-        }
-      }
-    }
-    
-    // Advance progress and prune invisible/expired blinking stars
-    for (const id of Array.from(blinkingStars)) {
-      const s = starsLookupMap.get(id);
-      if (!s || s._blinkStartTime == null) {
-        blinkingStars.delete(id);
-        continue;
-      }
-      const blinkDurationSec = 1.5 / Math.max(speed, 0.25); // slower, scales with speed
-      const progress = (now - s._blinkStartTime) / 1000;
-      s.blinkProgress = progress;
-      if (progress >= blinkDurationSec) {
-        blinkingStars.delete(id);
-        s._blinkStartTime = null;
-      }
-    }
-  }
-
-  // Restored: draw hyperlanes with simple frustum culling
-  function drawHyperlanesOptimized(scene) {
-    const { offsetX, offsetY, scale } = controls.getCameraState();
-    const minScale = Number(gameConfig?.ui?.hyperlaneZoomHideThreshold ?? 0.3);
-    if (scale <= minScale) return;
-
-    const viewWidth = canvas.width / scale;
-    const viewHeight = canvas.height / scale;
-    const viewLeft = -offsetX / scale;
-    const viewTop = -offsetY / scale;
-    const viewRight = viewLeft + viewWidth;
-    const viewBottom = viewTop + viewHeight;
-    const margin = 200;
-
-    const hyperlaneVertices = [];
-    stars.forEach(star => {
-      if (star.connections && star.connections.length > 0) {
-        star.connections.forEach(connectedId => {
-          if (star.id < connectedId) { // Avoid duplicate lines
-            const connectedStar = starsLookupMap.get(connectedId);
-            if (connectedStar) {
-              const star1Visible = star.x >= viewLeft - margin && star.x <= viewRight + margin &&
-                                   star.y >= viewTop - margin && star.y <= viewBottom + margin;
-              const star2Visible = connectedStar.x >= viewLeft - margin && connectedStar.x <= viewRight + margin &&
-                                   connectedStar.y >= viewTop - margin && connectedStar.y <= viewBottom + margin;
-              if (star1Visible || star2Visible) {
-                hyperlaneVertices.push(star.x, star.y, connectedStar.x, connectedStar.y);
-              }
-            }
-          }
-        });
-      }
-    });
-
-    if (hyperlaneVertices.length > 0) {
-      scene.objects.push({
-        type: 'lineBatch',
-        vertices: hyperlaneVertices,
-        vertexCount: hyperlaneVertices.length / 2,
-        drawMode: renderer.gl.LINES,
-        color: [0.2, 0.2, 0.2, 1]
-      });
-    }
-  }
-  
-  function drawStarsOptimized(scene) {
-    const currentTime = performance.now();
-    const { offsetX, offsetY, scale } = controls.getCameraState();
-    
-    // Simple approach - calculate visible area once
-    const viewWidth = canvas.width / scale;
-    const viewHeight = canvas.height / scale;
-    const viewLeft = -offsetX / scale;
-    const viewTop = -offsetY / scale;
-    const viewRight = viewLeft + viewWidth;
-    const viewBottom = viewTop + viewHeight;
-    const margin = 100;
-    
-    const starVertices = [];
-    const starColors = [];
-    const starSizes = [];
-    
-    // Simple frustum culling - no complex caching
-    stars.forEach(star => {
-      if (star.x >= viewLeft - margin && star.x <= viewRight + margin &&
-          star.y >= viewTop - margin && star.y <= viewBottom + margin) {
-        
-        let brightness = 1;
-        if (blinkingStars.has(star.id)) {
-          const progress = star.blinkProgress || 0;
-          if (progress >= 1) {
-            blinkingStars.delete(star.id);
-          } else {
-            brightness = 1 + Math.sin(progress * Math.PI) * 2;
-          }
-        }
-
-        let color;
-        if (engine.status(star.id)>0) {
-          const baseColor = star._spectralColor || hexToRgbArray(getStarColor(star.spectralType));
-          const t = scale < 1 ? 0.5 : Math.min(1, (scale - 1) / 1);
-          const spectral = [
-            baseColor[0] * brightness,
-            baseColor[1] * brightness,
-            baseColor[2] * brightness,
-            1.0
-          ];
-          const white = [1.0, 1.0, 1.0, 1.0];
-          color = [
-            white[0] + (spectral[0] - white[0]) * t,
-            white[1] + (spectral[1] - white[1]) * t,
-            white[2] + (spectral[2] - white[2]) * t,
-            1.0
-          ];
-        } else {
-          color = [0.42, 0.44, 0.48, 1];
-        }
-        
-        // Add star to batch
-        starVertices.push(star.x, star.y);
-        if(engine.status(star.id)===2)color=[0.35,0.72,1,1];
-        starColors.push(...color);
-        const starSizePx = Math.max(1,5 * scale);
-        starSizes.push(starSizePx); // scale-dependent star size
-
-
-      }
-    });
-    
-    // Add batch to scene only if we have visible stars
-    if (starVertices.length > 0) {
-      scene.objects.push({
-        type: 'pointBatch',
-        vertices: starVertices,
-        colors: starColors,
-        sizes: starSizes,
-        vertexCount: starVertices.length / 2
-      });
-    }
-    
-    // Add selected stars separately
-    if (selectedStar) {
-      // Main highlight
-      scene.objects.push({
-         vertices: [selectedStar.x, selectedStar.y],
-         vertexCount: 1,
-         drawMode: renderer.gl.POINTS,
-         color: [0.29, 0.56, 0.89, 1.0], // #4a90e2
-
-        pointSize: 8 * scale
-       });
-      
-      // Pulsing effect
-      const speed = Math.max(0, Number(gameConfig?.ui?.simulationSpeed ?? 1));
-      const freq = 0.003 * speed; // lowered base frequency; scales with global speed
-      const basePulse = 10;
-      const pulseRadius = (basePulse + (speed > 0 ? Math.sin(currentTime * freq) * 2 : 0)) * scale;
-      scene.objects.push({
-         vertices: [selectedStar.x, selectedStar.y],
-         vertexCount: 1,
-         drawMode: renderer.gl.POINTS,
-         color: [0.29, 0.56, 0.89, 0.4], // #4a90e2 with alpha
-         pointSize: pulseRadius
-       });
-    }
-  }
-
-  function getStarColor(spectralType) {
-    const spectralColors = {
-      'O': '#9bb0ff',
-      'B': '#aabfff',
-      'A': '#cad7ff',
-      'F': '#f8f7ff',
-      'G': '#fff4ea',
-      'K': '#ffd2a1',
-      'M': '#ffad51'
-    };
-    return spectralColors[spectralType] || spectralColors['G'];
-  }
-
-  // Подписи звёзд на 2D-оверлее
-  function drawStarLabels() {
-    if (!labelsCtx) return;
-    const firstChunk = labelsNeedsRebuild;
-    if (firstChunk) {
-      labelsCtx.clearRect(0, 0, labelsCanvas.width, labelsCanvas.height);
-    }
-    const { offsetX, offsetY, scale } = controls.getCameraState();
-    {
-      const levels = Array.isArray(gameConfig?.ui?.zoomLevels) && gameConfig.ui.zoomLevels.length > 0
-        ? gameConfig.ui.zoomLevels
-        : [0.1, 0.15, 0.2, 0.3, 0.5, 0.8, 1.0, 1.3, 1.6, 2.0];
-      let closest = levels[0];
-      let diff = Math.abs(scale - closest);
-      for (let i = 1; i < levels.length; i++) {
-        const d = Math.abs(scale - levels[i]);
-        if (d < diff) { diff = d; closest = levels[i]; }
-      }
-      const idx = Math.max(0, levels.indexOf(closest));
-      const pct = Math.round(scale * 100);
-      const text = `Zoom L${idx + 1} (${pct}%)`;
-      const fontSize = 12;
-      const padding = 8;
-      labelsCtx.font = `${fontSize}px Arial`;
-      const w = Math.ceil(labelsCtx.measureText(text).width) + padding * 2;
-      const h = fontSize + padding * 2;
-      const x = labelsCanvas.width - w - 16;
-      const y = labelsCanvas.height - h - 16;
-      labelsCtx.fillStyle = 'rgba(0,0,0,0.55)';
-      labelsCtx.fillRect(x, y, w, h);
-      labelsCtx.fillStyle = '#FFFFFF';
-      labelsCtx.fillText(text, x + padding, y + h / 2);
-    }
-    if (!gameConfig.ui.showStarLabels || scale < gameConfig.ui.starLabelZoomThreshold) {
-      labelsRenderList = null;
-      labelsRenderPtr = 0;
-      labelsNeedsRebuild = true;
-      return;
-    }
-    const viewWidth = canvas.width / scale;
-    const viewHeight = canvas.height / scale;
-    const viewLeft = -offsetX / scale;
-    const viewTop = -offsetY / scale;
-    const viewRight = viewLeft + viewWidth;
-    const viewBottom = viewTop + viewHeight;
-    const margin = 80;
-    labelsCtx.font = '12px Arial';
-    labelsCtx.textAlign = 'left';
-    if (labelsNeedsRebuild) {
-      const list = [];
-      for (const star of stars) {
-        if (star.x >= viewLeft - margin && star.x <= viewRight + margin &&
-            star.y >= viewTop - margin && star.y <= viewBottom + margin) {
-          list.push(star);
-        }
-      }
-      labelsRenderList = list;
-      labelsRenderPtr = 0;
-      labelsNeedsRebuild = false;
-    }
-    if (!labelsRenderList || labelsRenderList.length === 0) return;
-    const maxPerFrame = 150;
-    const end = Math.min(labelsRenderList.length, labelsRenderPtr + maxPerFrame);
-    for (let i = labelsRenderPtr; i < end; i++) {
-      const star = labelsRenderList[i];
-      const sx = star.x * scale + offsetX;
-      const sy = star.y * scale + offsetY;
-      const label = star.name || gameConfig.exploration.unexploredSystemName;
-      let color = '#FFFFFF';
-      if (engine.status(star.id)===2) {
-        color = '#70baff';
-      } else if (engine.status(star.id)===0) {
-        color = 'rgba(200,200,200,0.85)';
-      }
-      labelsCtx.fillStyle = 'rgba(0,0,0,0.6)';
-      labelsCtx.fillText(label, sx + 9, sy - 9);
-      labelsCtx.fillStyle = color;
-      labelsCtx.fillText(label, sx + 8, sy - 10);
-    }
-    labelsRenderPtr = end;
-  }
-
-  // Запуск анимации - OPTIMIZED with frame limiting
-  function renderLoop() {
-    draw();
-    animationFrameId = requestAnimationFrame(renderLoop);
-  }
-  
-  animationFrameId = requestAnimationFrame(renderLoop);
-  
-  // Keyboard controls
-  function handleKeyDown(e) {
-    if (e.key === 'Escape') {
-      // Deselect star when clicking on empty space
-      if (selectedStar) {
-        selectedStar = null;
-      }
-    }
-  }
-  
-  document.addEventListener('keydown', handleKeyDown);
-
-  // Cleanup function to prevent memory leaks
-  function cleanup() {
-    if (animationFrameId) {
-      cancelAnimationFrame(animationFrameId);
-    }
-    window.removeEventListener('resize', resizeCanvas);
-    // Remove keyboard listener added in this view
-    document.removeEventListener('keydown', handleKeyDown);
-    // Destroy interaction controls to detach mouse/touch/wheel listeners
-    if (controls && typeof controls.destroy === 'function') {
-      try { controls.destroy(); } catch (e) { console.error('Controls destroy error (galaxy):', e); }
-    }
-    // Clear global UI interaction arrays to avoid stale references
-    window.actionButtons = [];
-    if (renderer) {
-      renderer.cleanup();
-    }
-    // Удаляем оверлей
-    if (labelsCanvas && labelsCanvas.parentNode) {
-      labelsCanvas.parentNode.removeChild(labelsCanvas);
-      labelsCanvas = null;
-      labelsCtx = null;
-    }
-  }
-
-  // Return the draw function and cleanup
-  return { draw, cleanup };
+  function loop(){if(closed)return;draw();frame=requestAnimationFrame(loop);}
+  resize();window.addEventListener('resize',resize);frame=requestAnimationFrame(loop);
+  return {draw,cleanup(){closed=true;cancelAnimationFrame(frame);window.removeEventListener('resize',resize);controls.destroy();renderer.cleanup();overlay.remove();window.actionButtons=[];}};
 }
