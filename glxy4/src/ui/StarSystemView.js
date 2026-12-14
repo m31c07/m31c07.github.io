@@ -2,7 +2,7 @@
 import { gameConfig } from '../config/gameConfig.js';
 import { CanvasControls } from './CanvasControls.js';
 import WebGLRenderer from '../renderers/WebGLRenderer.js';
-import { createOrbitalScenery } from '../renderers/OrbitalScenery.js?v=orbits-r7';
+import { createOrbitalScenery } from '../renderers/OrbitalScenery.js?v=orbits-r8';
 import { hexToRgbArray } from '../utils/utils.js';
 import { createFrameGate, getVisualHours } from '../core/clock.js?v=orbits-r4';
 import { generatePlanetTexture, generatePlanetTextureAsync } from '../utils/proceduralTextures.js?v=orbits-r4';
@@ -15,14 +15,14 @@ export function renderStarSystem(canvas, star, explorationSystem, onBack, onPlan
   if (frameStats) {
     frameStats.id = 'glxy-frames';
     frameStats.style.cssText = 'position:fixed;right:10px;top:104px;z-index:10003;color:#d9ecfb;background:#111b26;pointer-events:none;padding:5px 8px;border-radius:6px;font:12px system-ui;';
-    frameStats.textContent = 'Орбиты r7 · замер кадров';
+    frameStats.textContent = 'Орбиты r8 · замер кадров';
     document.body.appendChild(frameStats);
   }
   function recordFrame(now,moving) {
     if (!frameStats) return;
     if (!moving) {
       framesSince = lastMeasured = rendered = longFrames = maxFrame = 0;
-      frameStats.textContent = 'Орбиты r7 · пауза';
+      frameStats.textContent = 'Орбиты r8 · пауза';
       return;
     }
     if (!lastMeasured || now-lastMeasured>1000) {
@@ -36,7 +36,7 @@ export function renderStarSystem(canvas, star, explorationSystem, onBack, onPlan
     if(dt>=50)longFrames++;
     maxFrame=Math.max(maxFrame,dt);
     if(now-framesSince>=1000) {
-      frameStats.textContent='Орбиты r7 · '+Math.round(rendered*1000/(now-framesSince))+' FPS · >50 мс: '+longFrames+' · макс. '+Math.round(maxFrame)+' мс';
+      frameStats.textContent='Орбиты r8 · '+Math.round(rendered*1000/(now-framesSince))+' FPS · >50 мс: '+longFrames+' · макс. '+Math.round(maxFrame)+' мс';
       framesSince=now;
       rendered=longFrames=maxFrame=0;
     }
@@ -233,7 +233,8 @@ export function renderStarSystem(canvas, star, explorationSystem, onBack, onPlan
     syncLabelsCanvasSize();
     projectionMatrix[0] = 2 / canvas.width;
     projectionMatrix[5] = -2 / canvas.height;
-    controls.panBounds = { centerX: canvas.width/2, centerY: canvas.height/2, limit: Math.min(canvas.width, canvas.height)/2 };
+    controls.panBounds = {centerX:canvas.width/2, centerY:canvas.height/2, limit:extent+20};
+    controls.zoomLimits.min = Math.min(.05, Math.min(canvas.width, canvas.height) * .40 / extent);
     isStaticElementsDirty = true;
     textureDirty = true;
   };
@@ -251,43 +252,57 @@ export function renderStarSystem(canvas, star, explorationSystem, onBack, onPlan
   } catch (e) { console.warn('Orbital scenery unavailable:', e); }
 
 
-  // Auto-fit system to viewport and expand panning bounds to full extent
-  {
-    const planets = star?.planets?.planets || [];
-    let maxPlanetOrbit = 0;
-    let maxMoonOrbit = 0;
-    for (let pIndex = 0; pIndex < planets.length; pIndex++) {
-      const p = planets[pIndex];
-      const pr = (p.orbitRadius || 0) * orbitScale;
-      if (pr > maxPlanetOrbit) maxPlanetOrbit = pr;
-      if (p.moons && p.moons.length) {
-        for (let mIndex = 0; mIndex < p.moons.length; mIndex++) {
-          const m = p.moons[mIndex];
-          const mrBase = (m.orbitRadius ?? (8 + mIndex * 5));
-          const mr = mrBase * clusterScale;
-          if (mr > maxMoonOrbit) maxMoonOrbit = mr;
+  // Keep the whole system in frame even on narrow screens.
+  const extent = Math.max(1, ...((star?.planets?.planets ?? []).map(planet =>
+    (planet.orbitRadius || 0) * orbitScale +
+    Math.max(0, ...(planet.moons ?? []).map((moon,i) => (moon.orbitRadius ?? (8 + 5*i)) * clusterScale))
+  )), ...belts.map(belt => belt.outerRadius * orbitScale));
+  function aimCamera(x, y, nextScale) {
+    controls.scale = Math.min(controls.zoomLimits.max, Math.max(controls.zoomLimits.min, nextScale));
+    controls.offsetX = canvas.width / 2 - x * controls.scale;
+    controls.offsetY = canvas.height / 2 - y * controls.scale;
+    const camera = gameConfig.ui.starsystemCamera;
+    camera.scale = controls.scale;
+    camera.offsetX = controls.offsetX;
+    camera.offsetY = controls.offsetY;
+  }
+  function fitSystem() {
+    aimCamera(canvas.width / 2, canvas.height / 2, Math.min(canvas.width, canvas.height) * .44 / extent);
+  }
+  controls.zoomLimits.min = Math.min(.05, Math.min(canvas.width, canvas.height) * .40 / extent);
+  controls.panBounds = {centerX:canvas.width/2, centerY:canvas.height/2, limit:extent+20};
+  fitSystem();
+
+  // Discoverable independently of planet labels and the current zoom.
+  const beltNav = belts.length ? document.createElement('nav') : null;
+  if (beltNav) {
+    beltNav.setAttribute('aria-label','Астероидные пояса системы');
+    beltNav.style.cssText = 'position:fixed;left:8px;top:108px;z-index:101;display:flex;flex-wrap:wrap;gap:6px;max-width:calc(100vw - 16px)';
+    const buttons = [];
+    let focused = -1;
+    for (const [i,belt] of belts.entries()) {
+      const button = document.createElement('button');
+      const label = belts.length === 1 ? 'Пояс астероидов' : 'Пояс астероидов '+(i+1);
+      button.type = 'button';
+      button.textContent = label;
+      button.style.cssText = 'border:1px solid #5b5147;border-radius:6px;background:#1a1715;color:#e3d5c7;padding:8px 10px;font:13px system-ui;cursor:pointer';
+      button.setAttribute('aria-pressed','false');
+      button.addEventListener('click', () => {
+        focused = focused === i ? -1 : i;
+        if (focused < 0) fitSystem();
+        else {
+          const radius = (belt.innerRadius+belt.outerRadius)*orbitScale*.5;
+          const thickness = (belt.outerRadius-belt.innerRadius)*orbitScale;
+          aimCamera(canvas.width/2+radius,canvas.height/2,Math.max(3*controls.zoomLimits.min,Math.min(canvas.width*1.65/radius,canvas.width*.55/thickness)));
         }
-      }
+        buttons.forEach((b,j)=>b.setAttribute('aria-pressed',String(j===focused)));
+        button.textContent = focused === i ? 'К виду системы' : label;
+        buttons.forEach((b,j)=>{if(j!==i)b.textContent = 'Пояс астероидов '+(j+1);});
+      });
+      beltNav.appendChild(button);
+      buttons.push(button);
     }
-    const maxExtent = Math.max(maxPlanetOrbit + maxMoonOrbit, (belts.at(-1)?.outerRadius ?? 0) * orbitScale);
-    const viewportRadius = Math.min(canvas.width, canvas.height) / 2 * 0.9;
-    if (maxExtent > 0) {
-      const desiredScale = Math.min(controls.zoomLimits.max, Math.max(controls.zoomLimits.min, viewportRadius / maxExtent));
-      controls.scale = desiredScale;
-      // Recenter to keep system centered
-      controls.offsetX = window.innerWidth/2 - canvas.width/2 * desiredScale;
-      controls.offsetY = window.innerHeight/2 - canvas.height/2 * desiredScale;
-      // Expand panning bounds to allow reaching outermost orbit
-      controls.panBounds = {
-        centerX: canvas.width/2,
-        centerY: canvas.height/2,
-        limit: maxExtent + 20 // small margin beyond visible extent
-      };
-      // Persist camera state
-      gameConfig.ui.starsystemCamera.scale = desiredScale;
-      gameConfig.ui.starsystemCamera.offsetX = controls.offsetX;
-      gameConfig.ui.starsystemCamera.offsetY = controls.offsetY;
-    }
+    document.body.appendChild(beltNav);
   }
 
   // Matrices
@@ -616,19 +631,6 @@ export function renderStarSystem(canvas, star, explorationSystem, onBack, onPlan
     const centerX = canvas.width / 2;
     const centerY = canvas.height / 2;
 
-    if (showSystemPlanetLabels && scenery) {
-      labelsCtx.fillStyle = '#c9baa5';
-      for (const [i,belt] of belts.entries()) {
-        const r = (belt.innerRadius + belt.outerRadius) / 2 * orbitScale;
-        const x = (centerX - r * .8) * scale + offsetX;
-        const y = (centerY + r * .3) * scale + offsetY;
-        if(x >= 3 && x <= labelsCanvas.width - 95 && y >= 3 && y <= labelsCanvas.height - 4){
-          labelsCtx.fillText(belts.length > 1 ? 'Пояс ' + (i + 1) : 'Пояс астероидов', x, y);
-        }
-      }
-    }
-
-
     if (star.planets && star.planets.planets) {
       star.planets.planets.forEach((planet, pIndex) => {
         const pr = planet.orbitRadius * orbitScale;
@@ -665,6 +667,7 @@ export function renderStarSystem(canvas, star, explorationSystem, onBack, onPlan
   
   function cleanup() {
     frameStats?.remove();
+    beltNav?.remove();
     textureAbort.abort();
     cancelAnimationFrame(animationId);
     controls.destroy();

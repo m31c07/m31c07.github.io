@@ -3,6 +3,7 @@
 const TAU = Math.PI * 2;
 const BELT_ROCKS = 144;
 const ROCK_CORNERS = 7;
+const GOLDEN_TURN = TAU * .6180339887498949;
 const ROCK_VERTICES = ROCK_CORNERS * 3;
 const RING_PROFILE_SIZE = 256;
 const VERTEX_HEADER = 'attribute vec4 aData; uniform mat4 uProj,uView;';
@@ -46,7 +47,7 @@ const BELT_VERT = VERTEX_HEADER + [
   ' float angle=aData.y+phase;',
   ' vec2 axis=vec2(cos(angle),sin(angle)*.5);',
   ' vec2 center=uCenter+axis*mix(uRadii.x,uRadii.y,aData.x);',
-  ' float scale=(.86+.84*smoothstep(95.,360.,uScreenRadius)+1.4*smoothstep(360.,1100.,uScreenRadius));',
+  ' float scale=(1.48+.38*smoothstep(110.,280.,uScreenRadius)+1.38*smoothstep(280.,930.,uScreenRadius));',
   ' float size=aData.w*scale/max(.01,uZoom);',
   ' float c=cos(phase*2.),s=sin(phase*2.);',
   ' mat2 rot=mat2(c,s,-s,c);',
@@ -54,7 +55,7 @@ const BELT_VERT = VERTEX_HEADER + [
   ' gl_Position=uProj*uView*vec4(p,0.,1.);',
   ' vec3 normal=normalize(vec3(rot*aFacet.zw,.52));',
   ' vec3 sun=normalize(vec3(-normalize(axis),.54));',
-  ' float light=.29+.71*max(0.,dot(normal,sun));',
+  ' float light=.43+.57*max(0.,dot(normal,sun));',
   ' float tone=fract(aData.y*1.6327);',
   ' vColor=mix(vec3(.27,.26,.25),vec3(.52,.49,.45),tone)*light;',
   '}'
@@ -126,7 +127,7 @@ function beltMesh(seed) {
   let p=0;
   for(let i=0;i<BELT_ROCKS;i++){
     // The full radial width is occupied, with open stretches rather than a necklace.
-    const r=rand(), a=TAU*rand(), group=Math.min(3,Math.floor(r*4));
+    const r=rand(), a=(i*GOLDEN_TURN+rand()*.19)%TAU, group=Math.min(3,Math.floor(r*4));
     const size=1.5+Math.pow(rand(),2.3)*2.65;
     const spin=TAU*rand(), stretch=.65+rand()*.32;
     const outline=[];
@@ -196,7 +197,7 @@ export function createOrbitalScenery(renderer, planets, belts, orbitScale) {
         gl.uniform4f(u.uPhase,(t*RATE[0])%TAU,(t*RATE[1])%TAU,(t*RATE[2])%TAU,(t*RATE[3])%TAU);
         gl.uniform1f(u.uZoom,zoom);
         gl.uniform1f(u.uScreenRadius,radius);
-        const count=Math.floor(clamp(30+radius*.53,36,BELT_ROCKS));
+        const count=Math.floor(clamp(24+radius*.48,44,BELT_ROCKS));
         gl.drawArrays(gl.TRIANGLES,0,count*ROCK_VERTICES);
         gl.disableVertexAttribArray(prog.facet);
         gl.disableVertexAttribArray(prog.attribute);

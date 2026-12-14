@@ -1,12 +1,12 @@
 import { generateGalaxyMap } from './utils/mapGenerator.js';
 import { renderGalaxy } from './ui/GalaxyView.js';
-import { renderStarSystem } from './ui/StarSystemView.js?v=orbits-r7';
+import { renderStarSystem } from './ui/StarSystemView.js?v=orbits-r8';
 import { gameConfig } from './config/gameConfig.js';
 import { SectorEngine } from './core/sectors.js';
 import { startClock } from './core/clock.js?v=orbits-r4';
 import { loadSave, saveGame } from './core/save.js';
 import { createSectorPanel } from './ui/SectorPanel.js?v=orbits-r4';
-import { renderPlanetScreen, renderMoonScreen } from './ui/PlanetView.js?v=orbits-r7';
+import { renderPlanetScreen, renderMoonScreen } from './ui/PlanetView.js?v=orbits-r8';
 import { clearPlanetTextureCache } from './utils/proceduralTextures.js?v=orbits-r4';
 import { updateBreadcrumbs } from './ui/Breadcrumbs.js';
 import { initSpeedControls } from './ui/SpeedControls.js?v=orbits-r4';
