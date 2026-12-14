@@ -4,7 +4,8 @@ import WebGLRenderer from '../renderers/WebGLRenderer.js';
 import { createOrbitalScenery } from '../renderers/OrbitalScenery.js';
 import { CanvasControls } from './CanvasControls.js';
 import { gameConfig } from '../config/gameConfig.js';
-import { hexToRgbArray, computeTotalHours } from '../utils/utils.js';
+import { hexToRgbArray } from '../utils/utils.js';
+import { createFrameGate, getVisualHours } from '../core/clock.js';
 
 
 // getPlanetColor is imported from StarSystemView.js
@@ -99,7 +100,7 @@ export function renderPlanetScreen(canvas, star, planet, planetIndex, onGalaxy, 
 
   // Инициализация вращения планеты
   {
-    const totalHours = computeTotalHours();
+    const totalHours = getVisualHours();
     planet._rotationOffset = planet.dayLength ? ((totalHours / planet.dayLength) % 1) : 0;
   }
 
@@ -231,38 +232,23 @@ export function renderPlanetScreen(canvas, star, planet, planetIndex, onGalaxy, 
 
   const planetColorCached = hexToRgbArray(planet.color);
 
-  let lastUpdateTime = performance.now();
-  let lastFrameTime = 0;
+  const allowFrame = createFrameGate();
+  let wasMoving;
   let lastCameraState = { offsetX: controls.offsetX, offsetY: controls.offsetY, scale: controls.scale };
   let animationId;
   
 
-  function draw() {
-    const scene = { objects: [], textBatches: [] };
-    const now = performance.now();
-    const dt = (now - lastUpdateTime)/1000;
-    lastUpdateTime = now;
-    const speed = Math.max(0, Number(gameConfig?.ui?.simulationSpeed ?? 1));
-    const secondsPerGameHour = Math.max(0.001, Number(gameConfig?.ui?.secondsPerGameHour ?? 1));
-    const hoursDelta = (dt * speed) / secondsPerGameHour;
-    const totalHours = computeTotalHours();
-    gameConfig.ui.simulationPaused = speed === 0;
+  function draw(timestamp = performance.now()) {
     const { offsetX, offsetY, scale } = controls.getCameraState();
     const cameraChanged = !lastCameraState || Math.abs(lastCameraState.offsetX - offsetX) > 0.1 || Math.abs(lastCameraState.offsetY - offsetY) > 0.1 || Math.abs(lastCameraState.scale - scale) > 0.001;
-    const targetFps = Number(gameConfig?.ui?.targetFps ?? 60);
-    const minFrameMs = 1000 / targetFps;
-    if (speed > 0) {
-      if (now - lastFrameTime < minFrameMs) {
-        animationId = requestAnimationFrame(draw);
-        return;
-      }
-      lastFrameTime = now;
-    } else {
-      if (!cameraChanged && !textureDirty) {
-        animationId = requestAnimationFrame(draw);
-        return;
-      }
+    const moving = Number(gameConfig.ui.simulationSpeed) > 0;
+    if (moving ? !allowFrame(timestamp, gameConfig.ui.targetFps) : wasMoving === false && !cameraChanged && !textureDirty) {
+      animationId = requestAnimationFrame(draw);
+      return;
     }
+    wasMoving = moving;
+    const scene = { objects: [], textBatches: [] };
+    const totalHours = getVisualHours();
     window.actionButtons = [];
     lastCameraState = { offsetX, offsetY, scale };
 
@@ -420,7 +406,7 @@ export function renderMoonScreen(canvas, star, planet, planetIndex, moon, moonIn
     projectionMatrix[0] = 2 / canvas.width;
     projectionMatrix[5] = -2 / canvas.height;
     controls.panBounds = { centerX: canvas.width/2, centerY: canvas.height/2, limit: Math.min(canvas.width, canvas.height)/2 };
-    try { draw(); } catch (_) {}
+    textureDirty = true;
   };
   
 
@@ -440,13 +426,13 @@ export function renderMoonScreen(canvas, star, planet, planetIndex, moon, moonIn
 
   // Инициализация вращения планеты и луны
   {
-    const totalHours = computeTotalHours();
+    const totalHours = getVisualHours();
     planet._rotationOffset = planet.dayLength ? ((totalHours / planet.dayLength) % 1) : (planet._rotationOffset ?? 0);
     moon._rotationOffset = moon.dayLength ? ((totalHours / moon.dayLength) % 1) : (moon._rotationOffset ?? 0);
   }
 
-  let lastUpdateTime = performance.now();
-  let lastFrameTime = 0;
+  const allowFrame = createFrameGate();
+  let wasMoving;
   let animationId;
 
   const satTexSizes = gameConfig.ui?.textureSizes?.satellite ?? { planet: 512, moon: 1024 };
@@ -575,27 +561,15 @@ export function renderMoonScreen(canvas, star, planet, planetIndex, moon, moonIn
     scheduleNext();
   }
 
-  function draw() {
-    const scene = { objects: [], textBatches: [] };
-    const now = performance.now();
-    const dt = (now - lastUpdateTime) / 1000;
-    lastUpdateTime = now;
-    const speed = Math.max(0, Number(gameConfig?.ui?.simulationSpeed ?? 1));
-    const secondsPerGameHour = Math.max(0.001, Number(gameConfig?.ui?.secondsPerGameHour ?? 1));
-    const hoursDelta = (dt * speed) / secondsPerGameHour;
-    const totalHours = computeTotalHours();
-    gameConfig.ui.simulationPaused = speed === 0; // keep compatibility
-
-    const targetFps = Number(gameConfig?.ui?.targetFps ?? 60);
-    const minFrameMs = 1000 / targetFps;
-    if (speed > 0) {
-      if (now - lastFrameTime < minFrameMs) {
-        animationId = requestAnimationFrame(draw);
-        return;
-      }
-      lastFrameTime = now;
+  function draw(timestamp = performance.now()) {
+    const moving = Number(gameConfig.ui.simulationSpeed) > 0;
+    if (moving ? !allowFrame(timestamp, gameConfig.ui.targetFps) : wasMoving === false && !textureDirty) {
+      animationId = requestAnimationFrame(draw);
+      return;
     }
-
+    wasMoving = moving;
+    const scene = { objects: [], textBatches: [] };
+    const totalHours = getVisualHours();
     const cx = canvas.width / 2;
     const cy = canvas.height / 2;
 

@@ -5,28 +5,33 @@ const BELT_POINTS = 360;
 const RING_PROFILE_SIZE = 256;
 const VERTEX_HEADER = 'attribute vec4 aData; uniform mat4 uProj,uView;';
 const RING_VERT = VERTEX_HEADER + 
-  'uniform vec2 uCenter; uniform float uRadius,uOuter; varying vec2 vP;'+
+  'uniform vec2 uCenter; uniform float uRadius,uOuter; varying mediump vec2 vP;'+
   'void main(){vP=aData.xy*uOuter;gl_Position=uProj*uView*vec4(uCenter+vP*uRadius,0.,1.);}';
 const RING_FRAG = [
+  '#ifdef GL_FRAGMENT_PRECISION_HIGH',
+  'precision highp float;',
+  '#else',
   'precision mediump float;',
+  '#endif',
   'uniform sampler2D uProfile; uniform vec2 uBounds; uniform vec3 uLight;',
-  'uniform float uTilt,uAspect,uFade; varying vec2 vP;',
+  'uniform float uTilt,uAspect,uFade,uPixel; varying mediump vec2 vP;',
   'void main(){',
   ' float c=cos(uTilt),s=sin(uTilt);',
   ' vec2 q=vec2(c*vP.x+s*vP.y,-s*vP.x+c*vP.y);',
   ' float planeY=q.y/uAspect;',
   ' float dist=length(vec2(q.x,planeY));',
-  ' if(dist<uBounds.x||dist>uBounds.y)discard;',
+  ' float t=(dist-uBounds.x)/(uBounds.y-uBounds.x);',
+  ' vec4 band=texture2D(uProfile,vec2(t,.5));',
+  ' float footprint=uPixel*length(vec2(q.x,planeY/uAspect))/max(.001,dist);',
+  ' float edge=smoothstep(-footprint,footprint,dist-uBounds.x)*(1.-smoothstep(-footprint,footprint,dist-uBounds.y));',
   ' float z=-planeY*sqrt(1.-uAspect*uAspect);',
-  ' float planet=1.-dot(vP,vP);',
-  ' if(planet>0.&&z<sqrt(planet))discard;',
+  ' float limb=z<0.?smoothstep(1.-uPixel,1.+uPixel,length(vP)):1.;',
+  ' if(edge*limb<.004)discard;',
   ' vec3 ringPos=vec3(vP,z);',
   ' float along=dot(ringPos,uLight);',
   ' float ray=length(ringPos-along*uLight);',
   ' float shadow=along<0.?mix(.12,1.,smoothstep(.88,1.08,ray)):1.;',
-  ' float t=(dist-uBounds.x)/(uBounds.y-uBounds.x);',
-  ' vec4 band=texture2D(uProfile,vec2(t,.5));',
-  ' gl_FragColor=vec4(band.rgb*shadow,band.a*uFade);',
+  ' gl_FragColor=vec4(band.rgb*shadow,band.a*uFade*edge*limb);',
   '}'
 ].join('\n');
 const BELT_VERT = VERTEX_HEADER + [
@@ -121,8 +126,10 @@ function makeProfile(gl,ring) {
   gl.activeTexture(gl.TEXTURE0);
   gl.bindTexture(gl.TEXTURE_2D,tex);
   for(const param of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,param,gl.CLAMP_TO_EDGE);
-  for(const param of [gl.TEXTURE_MAG_FILTER,gl.TEXTURE_MIN_FILTER])gl.texParameteri(gl.TEXTURE_2D,param,gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,RING_PROFILE_SIZE,1,0,gl.RGBA,gl.UNSIGNED_BYTE,rgba);
+  gl.generateMipmap(gl.TEXTURE_2D);
   return tex;
 }
 function beltPoints(seed) {
@@ -149,7 +156,7 @@ export function createOrbitalScenery(renderer, planets, belts, orbitScale) {
       quad=geometry(gl,new Float32Array([-1,-1,1,-1,-1,1,1,1]));buffers.push(quad);
     }
     if(planets.some(p=>p.rings)){
-      ringProgram=buildProgram(gl,RING_VERT,RING_FRAG,['uProj','uView','uCenter','uRadius','uOuter','uProfile','uBounds','uLight','uTilt','uAspect','uFade']);
+      ringProgram=buildProgram(gl,RING_VERT,RING_FRAG,['uProj','uView','uCenter','uRadius','uOuter','uProfile','uBounds','uLight','uTilt','uAspect','uFade','uPixel']);
       programs.push(ringProgram);
       for(const planet of planets)if(planet.rings){const t=makeProfile(gl,planet.rings);textures.push(t);ringTextures.set(planet,t);}
     }
@@ -213,7 +220,9 @@ export function createOrbitalScenery(renderer, planets, belts, orbitScale) {
       start(prog,quad,2);
       gl.uniform2f(u.uCenter,x,y);
       gl.uniform1f(u.uRadius,radius);
-      gl.uniform1f(u.uOuter,ring.outerRadius);
+      const pixel=1/Math.max(1,radius*zoom);
+      gl.uniform1f(u.uPixel,pixel);
+      gl.uniform1f(u.uOuter,ring.outerRadius+pixel*2.7);
       gl.uniform2f(u.uBounds,ring.innerRadius,ring.outerRadius);
       gl.uniform3f(u.uLight,dx/lightLen/norm,dy/lightLen/norm,lightZ/norm);
       gl.uniform1f(u.uTilt,(ring.tilt||0)+.16);

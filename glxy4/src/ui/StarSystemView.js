@@ -3,7 +3,8 @@ import { gameConfig } from '../config/gameConfig.js';
 import { CanvasControls } from './CanvasControls.js';
 import WebGLRenderer from '../renderers/WebGLRenderer.js';
 import { createOrbitalScenery } from '../renderers/OrbitalScenery.js';
-import { hexToRgbArray, computeTotalHours } from '../utils/utils.js';
+import { hexToRgbArray } from '../utils/utils.js';
+import { createFrameGate, getVisualHours } from '../core/clock.js';
 import { generatePlanetTexture, generatePlanetTextureAsync } from '../utils/proceduralTextures.js';
 
 export function renderStarSystem(canvas, star, explorationSystem, onBack, onPlanetClick = () => {}, onMoonClick = () => {}) {
@@ -13,8 +14,7 @@ export function renderStarSystem(canvas, star, explorationSystem, onBack, onPlan
   if (debug) console.log('StarSystemView: Starting render for star:', star);
   
   if (star.planets && star.planets.planets) {
-    const cal = gameConfig.calendar;
-    const totalHours = ((cal.year * cal.monthsPerYear + cal.month) * cal.daysPerMonth + cal.day) * cal.hoursPerDay;
+    const totalHours = getVisualHours();
     star.planets.planets.forEach((planet, index) => {
       planet._orbitProgress = (planet.initialOrbitAngle ?? 0) + ((planet.orbitSpeed ?? (0.1 / (index + 1))) * totalHours);
       if (planet.orbitRadius === undefined) {
@@ -272,23 +272,29 @@ export function renderStarSystem(canvas, star, explorationSystem, onBack, onPlan
     0, 0, 0, 1
   ]);
 
-  let lastUpdateTime = performance.now();
+  const allowFrame = createFrameGate();
+  let wasMoving;
   let animationId;
   let cachedStaticObjects = null;
   let isStaticElementsDirty = true;
-  let lastFrameTime = 0;
   let lastCameraState = null;
-  let lastLabelsTime = 0;
   let cachedMoonOrbitTemplates = null;
 
 
 
-  function drawSystem() {
-    
-    const currentTime = performance.now();
-    const scene = { objects: [], textBatches: [] };
+  function drawSystem(timestamp = performance.now()) {
     const { offsetX, offsetY, scale } = controls.getCameraState();
     const cameraChanged = !lastCameraState || Math.abs(lastCameraState.offsetX - offsetX) > 0.1 || Math.abs(lastCameraState.offsetY - offsetY) > 0.1 || Math.abs(lastCameraState.scale - scale) > 0.001;
+
+    const moving = Number(gameConfig.ui.simulationSpeed) > 0;
+    const targetFps = gameConfig.ui.targetFps;
+    if (moving ? !allowFrame(timestamp, targetFps) : wasMoving === false && !cameraChanged && !textureDirty) {
+      animationId = requestAnimationFrame(drawSystem);
+      return;
+    }
+    wasMoving = moving;
+    const scene = { objects: [], textBatches: [] };
+    const totalHours = getVisualHours();
 
     // Static objects cache
   if (isStaticElementsDirty) {
@@ -353,8 +359,9 @@ export function renderStarSystem(canvas, star, explorationSystem, onBack, onPlan
     if (star.planets && star.planets.planets) {
       star.planets.planets.forEach((planet, pIndex) => {
         const pr = planet.orbitRadius * orbitScale;
-        const planetX = centerX + Math.cos(planet._orbitProgress) * pr;
-        const planetY = centerY + Math.sin(planet._orbitProgress) * pr * 0.5;
+        const phase = (planet.initialOrbitAngle ?? 0) + (planet.orbitSpeed ?? 0) * totalHours;
+        const planetX = centerX + Math.cos(phase) * pr;
+        const planetY = centerY + Math.sin(phase) * pr * 0.5;
         if (drawMoonOrbits && planet.moons && planet.moons.length > 0) {
           const templates = cachedMoonOrbitTemplates ? cachedMoonOrbitTemplates[pIndex] : null;
           planet.moons.forEach((moon, mIndex) => {
@@ -374,23 +381,6 @@ export function renderStarSystem(canvas, star, explorationSystem, onBack, onPlan
       });
     }
     
-    // Update planet positions and rotations with speed multiplier
-    const timeDelta = (currentTime - lastUpdateTime) / 1000;
-    const speed = Math.max(0, Number(gameConfig?.ui?.simulationSpeed ?? 1));
-    const targetFps = Number(gameConfig?.ui?.targetFps ?? 60);
-    const minFrameMs = 1000 / targetFps;
-    if (speed > 0) {
-      if (currentTime - lastFrameTime < minFrameMs) { animationId = requestAnimationFrame(drawSystem); return; }
-      lastFrameTime = currentTime;
-    } else {
-      if (!cameraChanged && !textureDirty) { animationId = requestAnimationFrame(drawSystem); return; }
-    }
-    lastUpdateTime = currentTime;
-    const effectiveDelta = timeDelta * speed;
-    const secondsPerGameHour = Math.max(0.001, Number(gameConfig?.ui?.secondsPerGameHour ?? 1));
-    const hoursDelta = effectiveDelta / secondsPerGameHour;
-    const totalHours = computeTotalHours();
-    gameConfig.ui.simulationPaused = speed === 0;
     window.actionButtons = [];
     
     let behindPlanets = [];
@@ -459,7 +449,8 @@ export function renderStarSystem(canvas, star, explorationSystem, onBack, onPlan
     if (debug) console.log('StarSystemView: actionButtons count', window.actionButtons.length);
     textureDirty=false;
     try { renderer.render(scene); } catch (e) { console.error(e); }
-    if (cameraChanged || (currentTime - lastLabelsTime > 100)) { drawSystemLabels(); lastLabelsTime = currentTime; }
+    if (cameraChanged || (scale >= (gameConfig.ui.systemLabelZoomThreshold ?? 0) &&
+      (gameConfig.ui.showSystemPlanetLabels || gameConfig.ui.showSystemMoonLabels))) drawSystemLabels();
     animationId = requestAnimationFrame(drawSystem);
   }
 
@@ -586,7 +577,7 @@ export function renderStarSystem(canvas, star, explorationSystem, onBack, onPlan
     labelsCtx.textAlign = 'left';
     labelsCtx.textBaseline = 'middle';
     labelsCtx.shadowColor = 'rgba(0,0,0,0.55)';
-    labelsCtx.shadowBlur = 3;
+    labelsCtx.shadowBlur = 0;
     labelsCtx.shadowOffsetX = 1;
     labelsCtx.shadowOffsetY = 1;
 
@@ -605,7 +596,6 @@ export function renderStarSystem(canvas, star, explorationSystem, onBack, onPlan
       }
     }
 
-    const lerp = (a, b, t) => a + (b - a) * t; // плавное приближение
 
     if (star.planets && star.planets.planets) {
       star.planets.planets.forEach((planet, pIndex) => {
@@ -613,20 +603,13 @@ export function renderStarSystem(canvas, star, explorationSystem, onBack, onPlan
         const x = centerX + Math.cos(planet._orbitProgress) * pr;
         const y = centerY + Math.sin(planet._orbitProgress) * pr * 0.5;
 
-        // Позиция планеты на экране
-        const sx = Math.round(x * scale + offsetX);
-        const sy = Math.round(y * scale + offsetY);
+        const sx = x * scale + offsetX;
+        const sy = y * scale + offsetY;
 
-        // Сглаженные позиции меток
-        planet._labelX = planet._labelX ?? sx;
-        planet._labelY = planet._labelY ?? sy;
-        planet._labelX = lerp(planet._labelX, sx, 0.15);
-        planet._labelY = lerp(planet._labelY, sy, 0.15);
-
-        if (showSystemPlanetLabels) {
+        if (showSystemPlanetLabels && sx >= -100 && sx <= labelsCanvas.width && sy >= -80 && sy <= labelsCanvas.height + 80) {
           labelsCtx.fillStyle = '#ffffff';
           const text = planet.name || `Планета ${pIndex + 1}`;
-          labelsCtx.fillText(text, planet._labelX, planet._labelY - (planet.size+3)*scale*3);
+          labelsCtx.fillText(text, sx, sy - (planet.size+3)*scale*3);
         }
 
         if (showSystemMoonLabels && planet.moons && planet.moons.length) {
@@ -634,18 +617,13 @@ export function renderStarSystem(canvas, star, explorationSystem, onBack, onPlan
             const orbitR = (moon.orbitRadius || (8 + mIndex * 5)) * clusterScale;
             const mx = x + Math.cos(moon._orbitProgress) * orbitR;
             const my = y + Math.sin(moon._orbitProgress) * orbitR * 0.5;
-            const msx = Math.round(mx * scale + offsetX);
-            const msy = Math.round(my * scale + offsetY);
-
-            // Сглаженные координаты для лун
-            moon._labelX = moon._labelX ?? msx;
-            moon._labelY = moon._labelY ?? msy;
-            moon._labelX = lerp(moon._labelX, msx, 0.25);
-            moon._labelY = lerp(moon._labelY, msy, 0.25);
+            const msx = mx * scale + offsetX;
+            const msy = my * scale + offsetY;
+            if (msx < -100 || msx > labelsCanvas.width || msy < -80 || msy > labelsCanvas.height + 80) return;
 
             labelsCtx.fillStyle = '#cfd3d6';
             const mtext = moon.name || `Луна ${mIndex + 1}`;
-            labelsCtx.fillText(mtext, moon._labelX, moon._labelY - (moon.size + 3)*scale*3);
+            labelsCtx.fillText(mtext, msx, msy - (moon.size + 3)*scale*3);
           });
         }
       });
