@@ -1,18 +1,21 @@
 import { generateGalaxyMap } from './utils/mapGenerator.js';
 import { renderGalaxy } from './ui/GalaxyView.js';
-import { renderStarSystem } from './ui/StarSystemView.js?v=orbits-r8';
+import { renderStarSystem } from './ui/StarSystemView.js?v=orbits-r9';
 import { gameConfig } from './config/gameConfig.js';
 import { SectorEngine } from './core/sectors.js';
 import { startClock } from './core/clock.js?v=orbits-r4';
 import { loadSave, saveGame } from './core/save.js';
 import { createSectorPanel } from './ui/SectorPanel.js?v=orbits-r4';
-import { renderPlanetScreen, renderMoonScreen } from './ui/PlanetView.js?v=orbits-r8';
+import { renderPlanetScreen, renderMoonScreen } from './ui/PlanetView.js?v=orbits-r9';
 import { clearPlanetTextureCache } from './utils/proceduralTextures.js?v=orbits-r4';
 import { updateBreadcrumbs } from './ui/Breadcrumbs.js';
 import { initSpeedControls } from './ui/SpeedControls.js?v=orbits-r4';
 
 
 const canvas = document.getElementById('galaxy');
+// Measure before the first WebGL context and camera are created.
+canvas.width = Math.max(1, window.innerWidth);
+canvas.height = Math.max(1, window.innerHeight);
 async function loadWorld(){
   if(typeof Worker==='undefined')return generateGalaxyMap();
   try{

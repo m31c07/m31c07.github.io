@@ -1,7 +1,7 @@
 // Orbital scenery shares StarSystemView's coordinates and clock. No per-rock
 // simulation state, geometry allocations or GPU uploads in the frame loop.
 const TAU = Math.PI * 2;
-const BELT_ROCKS = 144;
+const BELT_ROCKS = 168;
 const ROCK_CORNERS = 7;
 const GOLDEN_TURN = TAU * .6180339887498949;
 const ROCK_VERTICES = ROCK_CORNERS * 3;
@@ -40,15 +40,16 @@ const RING_FRAG = [
 const BELT_VERT = VERTEX_HEADER + [
   'attribute vec4 aFacet;',
   'uniform vec2 uCenter,uRadii; uniform vec4 uPhase;',
-  'uniform float uZoom,uScreenRadius; varying mediump vec3 vColor;',
+  'uniform float uZoom,uScreenRadiusRatio; varying mediump vec4 vColor;',
   'void main(){',
   ' float group=aData.z;',
   ' float phase=group<.5?uPhase.x:group<1.5?uPhase.y:group<2.5?uPhase.z:uPhase.w;',
   ' float angle=aData.y+phase;',
   ' vec2 axis=vec2(cos(angle),sin(angle)*.5);',
   ' vec2 center=uCenter+axis*mix(uRadii.x,uRadii.y,aData.x);',
-  ' float scale=(1.48+.38*smoothstep(110.,280.,uScreenRadius)+1.38*smoothstep(280.,930.,uScreenRadius));',
-  ' float size=aData.w*scale/max(.01,uZoom);',
+  // Subpixel glints at system scale; resolve the same objects into meshes up close.
+  ' float detail=smoothstep(.50,1.52,uScreenRadiusRatio);',
+  ' float size=mix(.63+aData.w*.10,aData.w*.79,detail)/max(.001,uZoom);',
   ' float c=cos(phase*2.),s=sin(phase*2.);',
   ' mat2 rot=mat2(c,s,-s,c);',
   ' vec2 p=center+rot*aFacet.xy*size;',
@@ -57,12 +58,14 @@ const BELT_VERT = VERTEX_HEADER + [
   ' vec3 sun=normalize(vec3(-normalize(axis),.54));',
   ' float light=.43+.57*max(0.,dot(normal,sun));',
   ' float tone=fract(aData.y*1.6327);',
-  ' vColor=mix(vec3(.27,.26,.25),vec3(.52,.49,.45),tone)*light;',
+  ' vec3 rock=mix(vec3(.27,.26,.25),vec3(.52,.49,.45),tone);',
+  ' vec3 dust=mix(vec3(.19,.18,.16),vec3(.37,.34,.30),tone);',
+  ' vColor=vec4(mix(dust,rock,detail)*light,mix(.58,1.,detail));',
   '}'
 ].join('\n');
 const BELT_FRAG = [
-  'precision mediump float; varying mediump vec3 vColor;',
-  'void main(){gl_FragColor=vec4(vColor,1.);}'
+  'precision mediump float; varying mediump vec4 vColor;',
+  'void main(){gl_FragColor=vColor;}'
 ].join('\n');
 const RATE = [1.24, 1.07, .94, .81];
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -166,7 +169,7 @@ export function createOrbitalScenery(renderer, planets, belts, orbitScale) {
       for(const planet of planets)if(planet.rings){const t=makeProfile(gl,planet.rings);textures.push(t);ringTextures.set(planet,t);}
     }
     if(belts.length){
-      beltProgram=buildProgram(gl,BELT_VERT,BELT_FRAG,['uProj','uView','uCenter','uRadii','uPhase','uZoom','uScreenRadius']);
+      beltProgram=buildProgram(gl,BELT_VERT,BELT_FRAG,['uProj','uView','uCenter','uRadii','uPhase','uZoom','uScreenRadiusRatio']);
       programs.push(beltProgram);
       beltProgram.facet=gl.getAttribLocation(beltProgram.program,'aFacet');
       beltBuffers=belts.map(b=>{const buffer=geometry(gl,beltMesh(b.seed));buffers.push(buffer);return {belt:b,buffer};});
@@ -196,8 +199,8 @@ export function createOrbitalScenery(renderer, planets, belts, orbitScale) {
         const t=hours*belt.orbitSpeed;
         gl.uniform4f(u.uPhase,(t*RATE[0])%TAU,(t*RATE[1])%TAU,(t*RATE[2])%TAU,(t*RATE[3])%TAU);
         gl.uniform1f(u.uZoom,zoom);
-        gl.uniform1f(u.uScreenRadius,radius);
-        const count=Math.floor(clamp(24+radius*.48,44,BELT_ROCKS));
+        gl.uniform1f(u.uScreenRadiusRatio,radius/Math.max(1,Math.min(renderer.canvas.width,renderer.canvas.height)));
+        const count=Math.floor(clamp(62+radius*.55,62,BELT_ROCKS));
         gl.drawArrays(gl.TRIANGLES,0,count*ROCK_VERTICES);
         gl.disableVertexAttribArray(prog.facet);
         gl.disableVertexAttribArray(prog.attribute);
