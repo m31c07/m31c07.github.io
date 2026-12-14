@@ -1,7 +1,9 @@
 // Orbital scenery shares StarSystemView's coordinates and clock. No per-rock
 // simulation state, geometry allocations or GPU uploads in the frame loop.
 const TAU = Math.PI * 2;
-const BELT_POINTS = 360;
+const BELT_ROCKS = 144;
+const ROCK_CORNERS = 7;
+const ROCK_VERTICES = ROCK_CORNERS * 3;
 const RING_PROFILE_SIZE = 256;
 const VERTEX_HEADER = 'attribute vec4 aData; uniform mat4 uProj,uView;';
 const RING_VERT = VERTEX_HEADER + 
@@ -35,47 +37,31 @@ const RING_FRAG = [
   '}'
 ].join('\n');
 const BELT_VERT = VERTEX_HEADER + [
+  'attribute vec4 aFacet;',
   'uniform vec2 uCenter,uRadii; uniform vec4 uPhase;',
-  'uniform float uZoom; varying float vTone;',
+  'uniform float uZoom,uScreenRadius; varying mediump vec3 vColor;',
   'void main(){',
   ' float group=aData.z;',
   ' float phase=group<.5?uPhase.x:group<1.5?uPhase.y:group<2.5?uPhase.z:uPhase.w;',
   ' float angle=aData.y+phase;',
-  ' float r=mix(uRadii.x,uRadii.y,aData.x);',
-  ' vec2 p=uCenter+vec2(cos(angle),sin(angle)*.5)*r;',
+  ' vec2 axis=vec2(cos(angle),sin(angle)*.5);',
+  ' vec2 center=uCenter+axis*mix(uRadii.x,uRadii.y,aData.x);',
+  ' float scale=(.86+.84*smoothstep(95.,360.,uScreenRadius)+1.4*smoothstep(360.,1100.,uScreenRadius));',
+  ' float size=aData.w*scale/max(.01,uZoom);',
+  ' float c=cos(phase*2.),s=sin(phase*2.);',
+  ' mat2 rot=mat2(c,s,-s,c);',
+  ' vec2 p=center+rot*aFacet.xy*size;',
   ' gl_Position=uProj*uView*vec4(p,0.,1.);',
-  ' vTone=aData.w;',
-  ' gl_PointSize=clamp(.65+aData.w*1.35+uZoom*.55,1.,4.);',
+  ' vec3 normal=normalize(vec3(rot*aFacet.zw,.52));',
+  ' vec3 sun=normalize(vec3(-normalize(axis),.54));',
+  ' float light=.29+.71*max(0.,dot(normal,sun));',
+  ' float tone=fract(aData.y*1.6327);',
+  ' vColor=mix(vec3(.27,.26,.25),vec3(.52,.49,.45),tone)*light;',
   '}'
 ].join('\n');
 const BELT_FRAG = [
-  'precision mediump float; varying float vTone; uniform float uOpacity;',
-  'void main(){',
-  ' vec2 p=gl_PointCoord*2.-1.;',
-  ' vec2 q=vec2(p.x*.96+p.y*.23,p.y*1.15);',
-  ' float a=1.-smoothstep(.26,1.,dot(q,q));',
-  ' float shade=mix(.55,1.,smoothstep(-.75,.65,-p.x-.45*p.y));',
-  ' vec3 color=mix(vec3(.29,.29,.30),vec3(.60,.57,.53),vTone)*shade;',
-  ' gl_FragColor=vec4(color,a*(.31+vTone*.23)*uOpacity);',
-  '}'
-].join('\n');
-// Pixel coverage matters more than raw camera scale: the same system
-// can fit into a much smaller map on a phone. Keep its unresolved belt soft.
-const DUST_VERT = VERTEX_HEADER + [
-  'uniform vec2 uCenter; uniform float uRadius;',
-  'varying vec2 vP;',
-  'void main(){vP=aData.xy*1.14;',
-  ' gl_Position=uProj*uView*vec4(uCenter+vP*vec2(uRadius,uRadius*.5),0.,1.);}',
-].join('\n');
-const DUST_FRAG = [
-  'precision mediump float; varying vec2 vP; uniform float uWidth,uOpacity;',
-  'void main(){',
-  ' float d=abs(length(vP)-1.);',
-  ' if(d>uWidth)discard;',
-  ' float grain=.8+.13*sin(vP.x*17.+vP.y*9.)+.07*sin(vP.y*31.-vP.x*14.);',
-  ' float dust=(1.-smoothstep(uWidth*.19,uWidth,d))*grain;',
-  ' gl_FragColor=vec4(.53,.56,.58,.40*dust*uOpacity);',
-  '}'
+  'precision mediump float; varying mediump vec3 vColor;',
+  'void main(){gl_FragColor=vec4(vColor,1.);}'
 ].join('\n');
 const RATE = [1.24, 1.07, .94, .81];
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -134,27 +120,43 @@ function makeProfile(gl,ring) {
   gl.generateMipmap(gl.TEXTURE_2D);
   return tex;
 }
-function beltPoints(seed) {
+function beltMesh(seed) {
   const rand=rng(seed);
-  const out=new Float32Array(BELT_POINTS*4);
-  for(let i=0;i<BELT_POINTS;i++){
-    const row=i*4;
-    let r=(rand()+rand())*.5;
-    if(r>.49&&r<.56)r += .07;
-    out[row]=r;out[row+1]=TAU*rand();out[row+2]=Math.min(3,Math.floor(r*4));out[row+3]=rand();
+  const out=new Float32Array(BELT_ROCKS*ROCK_VERTICES*8);
+  let p=0;
+  for(let i=0;i<BELT_ROCKS;i++){
+    // The full radial width is occupied, with open stretches rather than a necklace.
+    const r=rand(), a=TAU*rand(), group=Math.min(3,Math.floor(r*4));
+    const size=1.5+Math.pow(rand(),2.3)*2.65;
+    const spin=TAU*rand(), stretch=.65+rand()*.32;
+    const outline=[];
+    for(let k=0;k<ROCK_CORNERS;k++){
+      const angle=spin+TAU*k/ROCK_CORNERS+(rand()-.5)*.32;
+      const rim=.68+rand()*.32;
+      outline.push([Math.cos(angle)*rim,Math.sin(angle)*rim*stretch]);
+    }
+    const peak=[(rand()-.5)*.50,(rand()-.5)*.38];
+    for(let k=0;k<ROCK_CORNERS;k++){
+      const A=outline[k],B=outline[(k+1)%ROCK_CORNERS];
+      const nx=(A[0]+B[0])*.65-peak[0],ny=(A[1]+B[1])*.65-peak[1];
+      for(const [x,y] of [peak,A,B]){
+        out[p++]=r;out[p++]=a;out[p++]=group;out[p++]=size;
+        out[p++]=x;out[p++]=y;out[p++]=nx;out[p++]=ny;
+      }
+    }
   }
   return out;
 }
 export function createOrbitalScenery(renderer, planets, belts, orbitScale) {
   const gl=renderer.gl, programs=[], buffers=[], textures=[], ringTextures=new Map();
-  let ringProgram, beltProgram, dustProgram, quad, beltBuffers=[];
+  let ringProgram, beltProgram, quad, beltBuffers=[];
   const cleanup=()=>{
     for(const p of programs)gl.deleteProgram(p.program);
     for(const b of buffers)gl.deleteBuffer(b);
     for(const t of textures)gl.deleteTexture(t);
   };
   try {
-    if(belts.length || planets.some(p=>p.rings)) {
+    if(planets.some(p=>p.rings)) {
       quad=geometry(gl,new Float32Array([-1,-1,1,-1,-1,1,1,1]));buffers.push(quad);
     }
     if(planets.some(p=>p.rings)){
@@ -163,11 +165,10 @@ export function createOrbitalScenery(renderer, planets, belts, orbitScale) {
       for(const planet of planets)if(planet.rings){const t=makeProfile(gl,planet.rings);textures.push(t);ringTextures.set(planet,t);}
     }
     if(belts.length){
-      beltProgram=buildProgram(gl,BELT_VERT,BELT_FRAG,['uProj','uView','uCenter','uRadii','uPhase','uZoom','uOpacity']);
+      beltProgram=buildProgram(gl,BELT_VERT,BELT_FRAG,['uProj','uView','uCenter','uRadii','uPhase','uZoom','uScreenRadius']);
       programs.push(beltProgram);
-      dustProgram=buildProgram(gl,DUST_VERT,DUST_FRAG,['uProj','uView','uCenter','uRadius','uWidth','uOpacity']);
-      programs.push(dustProgram);
-      beltBuffers=belts.map(b=>{const buffer=geometry(gl,beltPoints(b.seed));buffers.push(buffer);return {belt:b,buffer};});
+      beltProgram.facet=gl.getAttribLocation(beltProgram.program,'aFacet');
+      beltBuffers=belts.map(b=>{const buffer=geometry(gl,beltMesh(b.seed));buffers.push(buffer);return {belt:b,buffer};});
     }
   } catch(e) {cleanup();throw e;}
   function start(prog,buffer,stride){
@@ -184,35 +185,20 @@ export function createOrbitalScenery(renderer, planets, belts, orbitScale) {
       if(!beltProgram)return;
       const prog=beltProgram,u=prog.u;
       for(const {belt,buffer} of beltBuffers){
-        const radius=(belt.innerRadius+belt.outerRadius)*orbitScale/2;
-        const pxRadius=radius*zoom;
-        // A wide arc may already span the viewport while its band is still
-        // only a few pixels thick. Resolve rocks by the band's screen thickness,
-        // not the orbit's apparent radius.
-        const pxBandWidth=(belt.outerRadius-belt.innerRadius)*orbitScale*zoom*.5;
-        const blend=clamp((pxBandWidth-22)/42,0,1);
-        const details=blend*blend*(3-2*blend);
-        // Keep a visible diffuse belt even in the rock detail view.
-        {
-          const d=dustProgram,du=d.u;
-          start(d,quad,2);
-          gl.uniform2f(du.uCenter,x,y);
-          gl.uniform1f(du.uRadius,radius);
-          const geoWidth=(belt.outerRadius-belt.innerRadius)*orbitScale/(2*radius);
-          gl.uniform1f(du.uWidth,clamp(Math.max(geoWidth*1.22,6.4/Math.max(1,pxRadius)),.024,.14));
-          gl.uniform1f(du.uOpacity,1-.42*details);
-          gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
-          gl.disableVertexAttribArray(d.attribute);
-        }
-        if(!details)continue;
+        const radius=(belt.innerRadius+belt.outerRadius)*orbitScale*.5*zoom;
         start(prog,buffer,4);
+        gl.vertexAttribPointer(prog.attribute,4,gl.FLOAT,false,32,0);
+        gl.enableVertexAttribArray(prog.facet);
+        gl.vertexAttribPointer(prog.facet,4,gl.FLOAT,false,32,16);
         gl.uniform2f(u.uCenter,x,y);
         gl.uniform2f(u.uRadii,belt.innerRadius*orbitScale,belt.outerRadius*orbitScale);
         const t=hours*belt.orbitSpeed;
         gl.uniform4f(u.uPhase,(t*RATE[0])%TAU,(t*RATE[1])%TAU,(t*RATE[2])%TAU,(t*RATE[3])%TAU);
         gl.uniform1f(u.uZoom,zoom);
-        gl.uniform1f(u.uOpacity,details);
-        gl.drawArrays(gl.POINTS,0,zoom<.18?250:BELT_POINTS);
+        gl.uniform1f(u.uScreenRadius,radius);
+        const count=Math.floor(clamp(30+radius*.53,36,BELT_ROCKS));
+        gl.drawArrays(gl.TRIANGLES,0,count*ROCK_VERTICES);
+        gl.disableVertexAttribArray(prog.facet);
         gl.disableVertexAttribArray(prog.attribute);
       }
     },

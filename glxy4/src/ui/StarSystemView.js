@@ -2,7 +2,7 @@
 import { gameConfig } from '../config/gameConfig.js';
 import { CanvasControls } from './CanvasControls.js';
 import WebGLRenderer from '../renderers/WebGLRenderer.js';
-import { createOrbitalScenery } from '../renderers/OrbitalScenery.js?v=orbits-r6';
+import { createOrbitalScenery } from '../renderers/OrbitalScenery.js?v=orbits-r7';
 import { hexToRgbArray } from '../utils/utils.js';
 import { createFrameGate, getVisualHours } from '../core/clock.js?v=orbits-r4';
 import { generatePlanetTexture, generatePlanetTextureAsync } from '../utils/proceduralTextures.js?v=orbits-r4';
@@ -15,14 +15,14 @@ export function renderStarSystem(canvas, star, explorationSystem, onBack, onPlan
   if (frameStats) {
     frameStats.id = 'glxy-frames';
     frameStats.style.cssText = 'position:fixed;right:10px;top:104px;z-index:10003;color:#d9ecfb;background:#111b26;pointer-events:none;padding:5px 8px;border-radius:6px;font:12px system-ui;';
-    frameStats.textContent = 'Орбиты r6 · замер кадров';
+    frameStats.textContent = 'Орбиты r7 · замер кадров';
     document.body.appendChild(frameStats);
   }
   function recordFrame(now,moving) {
     if (!frameStats) return;
     if (!moving) {
       framesSince = lastMeasured = rendered = longFrames = maxFrame = 0;
-      frameStats.textContent = 'Орбиты r6 · пауза';
+      frameStats.textContent = 'Орбиты r7 · пауза';
       return;
     }
     if (!lastMeasured || now-lastMeasured>1000) {
@@ -36,7 +36,7 @@ export function renderStarSystem(canvas, star, explorationSystem, onBack, onPlan
     if(dt>=50)longFrames++;
     maxFrame=Math.max(maxFrame,dt);
     if(now-framesSince>=1000) {
-      frameStats.textContent='Орбиты r6 · '+Math.round(rendered*1000/(now-framesSince))+' FPS · >50 мс: '+longFrames+' · макс. '+Math.round(maxFrame)+' мс';
+      frameStats.textContent='Орбиты r7 · '+Math.round(rendered*1000/(now-framesSince))+' FPS · >50 мс: '+longFrames+' · макс. '+Math.round(maxFrame)+' мс';
       framesSince=now;
       rendered=longFrames=maxFrame=0;
     }

@@ -1,7 +1,7 @@
 // src/ui/PlanetView.js
 import { generatePlanetTexture, generatePlanetTextureAsync } from '../utils/proceduralTextures.js?v=orbits-r4';
 import WebGLRenderer from '../renderers/WebGLRenderer.js';
-import { createOrbitalScenery } from '../renderers/OrbitalScenery.js?v=orbits-r6';
+import { createOrbitalScenery } from '../renderers/OrbitalScenery.js?v=orbits-r7';
 import { CanvasControls } from './CanvasControls.js';
 import { gameConfig } from '../config/gameConfig.js';
 import { hexToRgbArray } from '../utils/utils.js';
