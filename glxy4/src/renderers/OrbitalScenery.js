@@ -179,8 +179,8 @@ export function createOrbitalScenery(renderer, planets, belts, orbitScale) {
         const pxRadius=radius*zoom;
         // Don't draw individual points at system-overview scale. Subpixel
         // point sizes clamp to 1px on many GPUs and accumulate into a bright loop.
-        const t=clamp((pxRadius-100)/150,0,1);
-        const details=t*t*(3-2*t);
+        const blend=clamp((pxRadius-100)/150,0,1);
+        const details=blend*blend*(3-2*blend);
         if(details<1){
           const d=dustProgram,du=d.u;
           start(d,quad,2);
