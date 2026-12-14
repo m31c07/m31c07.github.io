@@ -52,6 +52,24 @@ const BELT_FRAG = [
   ' gl_FragColor=vec4(color,a*(.34+vTone*.45)*uOpacity);',
   '}'
 ].join('\n');
+// Pixel coverage matters more than raw camera scale: the same system
+// can fit into a much smaller map on a phone. Keep its unresolved belt soft.
+const DUST_VERT = VERTEX_HEADER + [
+  'uniform vec2 uCenter; uniform float uRadius;',
+  'varying vec2 vP;',
+  'void main(){vP=aData.xy*1.14;',
+  ' gl_Position=uProj*uView*vec4(uCenter+vP*vec2(uRadius,uRadius*.5),0.,1.);}',
+].join('\n');
+const DUST_FRAG = [
+  'precision mediump float; varying vec2 vP; uniform float uWidth,uOpacity;',
+  'void main(){',
+  ' float d=abs(length(vP)-1.);',
+  ' if(d>uWidth)discard;',
+  ' float grain=.8+.13*sin(vP.x*17.+vP.y*9.)+.07*sin(vP.y*31.-vP.x*14.);',
+  ' float dust=(1.-smoothstep(0.,uWidth,d))*grain;',
+  ' gl_FragColor=vec4(.47,.46,.44,.17*dust*uOpacity);',
+  '}'
+].join('\n');
 const RATE = [1.24, 1.07, .94, .81];
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const rng = seed => () => ((seed = (Math.imul(seed,1664525) + 1013904223) >>> 0) / 4294967296);
@@ -120,22 +138,26 @@ function beltPoints(seed) {
 }
 export function createOrbitalScenery(renderer, planets, belts, orbitScale) {
   const gl=renderer.gl, programs=[], buffers=[], textures=[], ringTextures=new Map();
-  let ringProgram, beltProgram, quad, beltBuffers=[];
+  let ringProgram, beltProgram, dustProgram, quad, beltBuffers=[];
   const cleanup=()=>{
     for(const p of programs)gl.deleteProgram(p.program);
     for(const b of buffers)gl.deleteBuffer(b);
     for(const t of textures)gl.deleteTexture(t);
   };
   try {
+    if(belts.length || planets.some(p=>p.rings)) {
+      quad=geometry(gl,new Float32Array([-1,-1,1,-1,-1,1,1,1]));buffers.push(quad);
+    }
     if(planets.some(p=>p.rings)){
       ringProgram=buildProgram(gl,RING_VERT,RING_FRAG,['uProj','uView','uCenter','uRadius','uOuter','uProfile','uBounds','uLight','uTilt','uAspect','uFade']);
       programs.push(ringProgram);
-      quad=geometry(gl,new Float32Array([-1,-1,1,-1,-1,1,1,1]));buffers.push(quad);
       for(const planet of planets)if(planet.rings){const t=makeProfile(gl,planet.rings);textures.push(t);ringTextures.set(planet,t);}
     }
     if(belts.length){
       beltProgram=buildProgram(gl,BELT_VERT,BELT_FRAG,['uProj','uView','uCenter','uRadii','uPhase','uZoom','uOpacity']);
       programs.push(beltProgram);
+      dustProgram=buildProgram(gl,DUST_VERT,DUST_FRAG,['uProj','uView','uCenter','uRadius','uWidth','uOpacity']);
+      programs.push(dustProgram);
       beltBuffers=belts.map(b=>{const buffer=geometry(gl,beltPoints(b.seed));buffers.push(buffer);return {belt:b,buffer};});
     }
   } catch(e) {cleanup();throw e;}
@@ -152,20 +174,35 @@ export function createOrbitalScenery(renderer, planets, belts, orbitScale) {
     drawBelts(x,y,hours,zoom){
       if(!beltProgram)return;
       const prog=beltProgram,u=prog.u;
-      // Distant belts read as a faint dust band, not a lane of bright stars.
-      const near=clamp((zoom-.14)/.42,0,1);
-      const opacity=.24+.76*near*near*(3-2*near);
       for(const {belt,buffer} of beltBuffers){
+        const radius=(belt.innerRadius+belt.outerRadius)*orbitScale/2;
+        const pxRadius=radius*zoom;
+        // Don't draw individual points at system-overview scale. Subpixel
+        // point sizes clamp to 1px on many GPUs and accumulate into a bright loop.
+        const t=clamp((pxRadius-100)/150,0,1);
+        const details=t*t*(3-2*t);
+        if(details<1){
+          const d=dustProgram,du=d.u;
+          start(d,quad,2);
+          gl.uniform2f(du.uCenter,x,y);
+          gl.uniform1f(du.uRadius,radius);
+          const geoWidth=(belt.outerRadius-belt.innerRadius)*orbitScale/(2*radius);
+          gl.uniform1f(du.uWidth,clamp(Math.max(geoWidth,3.8/Math.max(1,pxRadius)),.024,.12));
+          gl.uniform1f(du.uOpacity,1-details);
+          gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+          gl.disableVertexAttribArray(d.attribute);
+        }
+        if(!details)continue;
         start(prog,buffer,4);
         gl.uniform2f(u.uCenter,x,y);
         gl.uniform2f(u.uRadii,belt.innerRadius*orbitScale,belt.outerRadius*orbitScale);
         const t=hours*belt.orbitSpeed;
         gl.uniform4f(u.uPhase,(t*RATE[0])%TAU,(t*RATE[1])%TAU,(t*RATE[2])%TAU,(t*RATE[3])%TAU);
         gl.uniform1f(u.uZoom,zoom);
-        gl.uniform1f(u.uOpacity,opacity);
+        gl.uniform1f(u.uOpacity,details);
         gl.drawArrays(gl.POINTS,0,zoom<.18?250:BELT_POINTS);
+        gl.disableVertexAttribArray(prog.attribute);
       }
-      gl.disableVertexAttribArray(prog.attribute);
     },
     drawRing(planet,x,y,radius,starX,starY,lightZ,zoom){
       const texture=ringTextures.get(planet);
