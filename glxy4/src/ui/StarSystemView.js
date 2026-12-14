@@ -2,13 +2,45 @@
 import { gameConfig } from '../config/gameConfig.js';
 import { CanvasControls } from './CanvasControls.js';
 import WebGLRenderer from '../renderers/WebGLRenderer.js';
-import { createOrbitalScenery } from '../renderers/OrbitalScenery.js';
+import { createOrbitalScenery } from '../renderers/OrbitalScenery.js?v=orbits-r4';
 import { hexToRgbArray } from '../utils/utils.js';
-import { createFrameGate, getVisualHours } from '../core/clock.js';
-import { generatePlanetTexture, generatePlanetTextureAsync } from '../utils/proceduralTextures.js';
+import { createFrameGate, getVisualHours } from '../core/clock.js?v=orbits-r4';
+import { generatePlanetTexture, generatePlanetTextureAsync } from '../utils/proceduralTextures.js?v=orbits-r4';
 
 export function renderStarSystem(canvas, star, explorationSystem, onBack, onPlanetClick = () => {}, onMoonClick = () => {}) {
   const textureAbort = new AbortController();
+  // Opt-in measurement of frames actually drawn, not merely rAF callbacks.
+  const frameStats = new URLSearchParams(location.search).has('frames') ? document.createElement('output') : null;
+  let framesSince = 0, lastMeasured = 0, rendered = 0, longFrames = 0, maxFrame = 0;
+  if (frameStats) {
+    frameStats.id = 'glxy-frames';
+    frameStats.style.cssText = 'position:fixed;right:10px;top:104px;z-index:10003;color:#d9ecfb;background:#111b26;pointer-events:none;padding:5px 8px;border-radius:6px;font:12px system-ui;';
+    frameStats.textContent = 'Орбиты r4 · замер кадров';
+    document.body.appendChild(frameStats);
+  }
+  function recordFrame(now,moving) {
+    if (!frameStats) return;
+    if (!moving) {
+      framesSince = lastMeasured = rendered = longFrames = maxFrame = 0;
+      frameStats.textContent = 'Орбиты r4 · пауза';
+      return;
+    }
+    if (!lastMeasured || now-lastMeasured>1000) {
+      framesSince = lastMeasured = now;
+      rendered = longFrames = maxFrame = 0;
+      return;
+    }
+    const dt=now-lastMeasured;
+    lastMeasured=now;
+    rendered++;
+    if(dt>=50)longFrames++;
+    maxFrame=Math.max(maxFrame,dt);
+    if(now-framesSince>=1000) {
+      frameStats.textContent='Орбиты r4 · '+Math.round(rendered*1000/(now-framesSince))+' FPS · >50 мс: '+longFrames+' · макс. '+Math.round(maxFrame)+' мс';
+      framesSince=now;
+      rendered=longFrames=maxFrame=0;
+    }
+  }
   let textureDirty=true;
   const debug = !!(gameConfig && gameConfig.debug);
   if (debug) console.log('StarSystemView: Starting render for star:', star);
@@ -448,7 +480,7 @@ export function renderStarSystem(canvas, star, explorationSystem, onBack, onPlan
     }
     if (debug) console.log('StarSystemView: actionButtons count', window.actionButtons.length);
     textureDirty=false;
-    try { renderer.render(scene); } catch (e) { console.error(e); }
+    try { renderer.render(scene); recordFrame(timestamp,moving); } catch (e) { console.error(e); }
     if (cameraChanged || (scale >= (gameConfig.ui.systemLabelZoomThreshold ?? 0) &&
       (gameConfig.ui.showSystemPlanetLabels || gameConfig.ui.showSystemMoonLabels))) drawSystemLabels();
     animationId = requestAnimationFrame(drawSystem);
@@ -632,6 +664,7 @@ export function renderStarSystem(canvas, star, explorationSystem, onBack, onPlan
 
   
   function cleanup() {
+    frameStats?.remove();
     textureAbort.abort();
     cancelAnimationFrame(animationId);
     controls.destroy();

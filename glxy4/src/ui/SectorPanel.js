@@ -51,7 +51,9 @@ export function createSectorPanel(engine,{onChange,onSave,onGalaxy,onOpen,onHome
   <button data-k="save" style="margin-top:6px">Сохранить</button></details>
   <div class="legend" data-k="legend"><span><i class="dot" style="background:#5ad5ff"></i>Освоена</span><span><i class="dot" style="background:#85b2e8"></i>Исследована</span><span><i class="dot" style="background:#d6a957"></i>Зона сектора</span><span><i class="dot" style="background:#f9da7a"></i>Столица</span><span><i class="dot" style="background:#5b6473"></i>Не занята</span></div>
   <div class="notice" data-k="notice" role="status"></div></div>`;
-  const el=k=>panel.querySelector('[data-k="'+k+'"]');
+  const byKey=new Map(Array.from(panel.querySelectorAll('[data-k]'),node=>[node.dataset.k,node]));
+  const el=k=>byKey.get(k);
+  const write=(node,value)=>{if(node.textContent!==value)node.textContent=value;};
   document.body.append(hud,panel);
   for(const [k,v] of Object.entries(labels)){const o=document.createElement('option');o.value=k;o.textContent=v;el('policy').append(o);}
   let id=0,view='planet',candidate=null,candidateRevision=-1,collapsed=false;
@@ -67,30 +69,31 @@ export function createSectorPanel(engine,{onChange,onSave,onGalaxy,onOpen,onHome
   click('home',()=>onHome?.());
   click('next',()=>{const next=engine.findFrontier(id);if(next===null)notify('Нет доступных соседних систем вне секторов. Продолжайте освоение.');else onFrontier?.(next);});
   click('save',()=>notify(onSave?.()?'Прогресс сохранён.':'Сохранение недоступно в тесте.'));
-  click('collapse',()=>{collapsed=!collapsed;el('body').hidden=collapsed;el('collapse').textContent=collapsed?'+':'−';el('collapse').setAttribute('aria-label',collapsed?'Развернуть панель':'Свернуть панель');});
+  click('collapse',()=>{collapsed=!collapsed;el('body').hidden=collapsed;el('collapse').textContent=collapsed?'+':'−';el('collapse').setAttribute('aria-label',collapsed?'Развернуть панель':'Свернуть панель');if(!collapsed)refresh();});
   el('policy').addEventListener('change',()=>change(()=>engine.policy(id,el('policy').value),'Политика сектора изменена.'));
   function refresh(){
     if(candidateRevision!==engine.revision){candidate=engine.preview(id);candidateRevision=engine.revision;}
     const meta=engine.meta(id),s=engine.state(id),m=meta||candidate,totals=engine.totals();
     const speed=gameConfig.ui.simulationSpeed;
-    hud.textContent=(stress?'ТЕСТ · ':'')+'Кредиты '+fmt(engine.credits)+'  ·  +'+totals.rate.toFixed(1)+'/игр.ч  ·  Тех. '+engine.tech+'/5  ·  Системы '+fmt(totals.owned)+'/'+fmt(engine.stars.length);
-    el('title').textContent=meta?(meta.id===0?'Столичный сектор':'Сектор '+engine.stars[meta.capital].name):'Новый фронтир';
-    el('subtitle').textContent=engine.stars[id].name+' · '+states[engine.status(id)]+(meta?' · '+meta.distances.get(id)+'/'+SECTOR_JUMPS+' переходов от столицы':' · вне секторов');
+    write(hud,(stress?'ТЕСТ · ':'')+'Кредиты '+fmt(engine.credits)+'  ·  +'+totals.rate.toFixed(1)+'/игр.ч  ·  Тех. '+engine.tech+'/5  ·  Системы '+fmt(totals.owned)+'/'+fmt(engine.stars.length));
+    if(collapsed)return;
+    write(el('title'),meta?(meta.id===0?'Столичный сектор':'Сектор '+engine.stars[meta.capital].name):'Новый фронтир');
+    write(el('subtitle'),engine.stars[id].name+' · '+states[engine.status(id)]+(meta?' · '+meta.distances.get(id)+'/'+SECTOR_JUMPS+' переходов от столицы':' · вне секторов'));
     const n=m?.count??0,owned=Math.floor(s?.settled??0),survey=Math.floor(s?.survey??0);
     const complete=!!s&&s.settled>=n;
     const adjacent=engine.adjacentOwned(id);
-    el('goal').textContent=!s?(adjacent?'Основать столицу нового сектора. Губернатор освоит до '+n+' систем в пределах 4 переходов.':'Новая столица должна граничить с уже освоенной системой.') : complete?'Сектор полностью освоен. Развивайте его или найдите следующий фронтир.':s.policy==='frontier'?'Губернатор осваивает сектор автоматически, от столицы к окраинам.':'Начните освоение, чтобы расширить владения за пределы столицы.';
-    el('progress').textContent='Освоено '+owned+' / '+n+'  ·  исследовано '+survey+' / '+n;
+    write(el('goal'),!s?(adjacent?'Основать столицу нового сектора. Губернатор освоит до '+n+' систем в пределах 4 переходов.':'Новая столица должна граничить с уже освоенной системой.') : complete?'Сектор полностью освоен. Развивайте его или найдите следующий фронтир.':s.policy==='frontier'?'Губернатор осваивает сектор автоматически, от столицы к окраинам.':'Начните освоение, чтобы расширить владения за пределы столицы.');
+    write(el('progress'),'Освоено '+owned+' / '+n+'  ·  исследовано '+survey+' / '+n);
     el('meter').style.width=(n?100*owned/n:0)+'%';
-    el('rate').textContent=s?'Развитие '+Math.round(s.development*100)+'%  ·  Доход '+engine.production(s).toFixed(1)+'/игр.ч'+(s.policy==='frontier'&&!complete?'  ·  Следующая колония через '+((Math.floor(s.settled)+1-s.settled)/((1+engine.tech)*.25)*gameConfig.ui.secondsPerGameHour/(speed||1)).toFixed(0)+(speed?' сек':' сек при ×1 (пауза)'):''):'Радиус сектора: '+SECTOR_JUMPS+' гиперперехода';
-    el('expand').hidden=!s||complete;el('expand').textContent=s?.policy==='frontier'?'Приостановить освоение':'Начать освоение сектора';
-    el('found').hidden=!!s;el('found').disabled=!engine.canActivate(id);el('found').textContent='Основать сектор · '+FRONTIER_COST;
+    write(el('rate'),s?'Развитие '+Math.round(s.development*100)+'%  ·  Доход '+engine.production(s).toFixed(1)+'/игр.ч'+(s.policy==='frontier'&&!complete?'  ·  Следующая колония через '+((Math.floor(s.settled)+1-s.settled)/((1+engine.tech)*.25)*gameConfig.ui.secondsPerGameHour/(speed||1)).toFixed(0)+(speed?' сек':' сек при ×1 (пауза)'):''):'Радиус сектора: '+SECTOR_JUMPS+' гиперперехода');
+    el('expand').hidden=!s||complete;write(el('expand'),s?.policy==='frontier'?'Приостановить освоение':'Начать освоение сектора');
+    el('found').hidden=!!s;el('found').disabled=!engine.canActivate(id);write(el('found'),'Основать сектор · '+FRONTIER_COST);
     const cost=engine.investCost(id);
-    el('invest').hidden=!s;el('invest').disabled=!s||s.development>=1||engine.credits<cost;el('invest').textContent='Развить · '+(s?fmt(cost):'');
-    el('research').disabled=engine.tech>=5||engine.credits<100*(engine.tech+1);el('research').textContent=engine.tech>=5?'Технологии: максимум':'Технология · '+fmt(100*(engine.tech+1));
+    el('invest').hidden=!s;el('invest').disabled=!s||s.development>=1||engine.credits<cost;write(el('invest'),'Развить · '+(s?fmt(cost):''));
+    el('research').disabled=engine.tech>=5||engine.credits<100*(engine.tech+1);write(el('research'),engine.tech>=5?'Технологии: максимум':'Технология · '+fmt(100*(engine.tech+1)));
     el('policy').hidden=!s;if(s&&el('policy').value!==s.policy)el('policy').value=s.policy;
-    el('desc').textContent='Радиус 4 перехода. Ранее созданные сектора не пересекаются. Технология: +20% к доходу базового уровня и быстрее колонизация.';
-    el('map').hidden=view==='galaxy';el('open').hidden=view!=='galaxy';el('open').disabled=engine.status(id)===0;el('open').textContent=engine.status(id)===0?'Сначала исследовать':'Открыть систему';el('legend').hidden=view!=='galaxy';
+    write(el('desc'),'Радиус 4 перехода. Ранее созданные сектора не пересекаются. Технология: +20% к доходу базового уровня и быстрее колонизация.');
+    el('map').hidden=view==='galaxy';el('open').hidden=view!=='galaxy';el('open').disabled=engine.status(id)===0;write(el('open'),engine.status(id)===0?'Сначала исследовать':'Открыть систему');el('legend').hidden=view!=='galaxy';
     el('save').disabled=stress;
   }
   return {select(starId,nextView=view){id=starId;view=nextView;candidateRevision=-1;notify('');refresh();},setView(nextView){view=nextView;refresh();},refresh};

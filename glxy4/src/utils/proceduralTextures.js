@@ -532,12 +532,16 @@ export function generatePlanetTextureAsync(systemSeed, planetIndex, planetType, 
   const textureData = new Uint8Array(size * size * 4);
   const cityMask = new Uint8Array(size * size);
   let y = 0;
-  function processChunk(){
+  function processChunk(budget){
+    const stopAt=performance.now()+budget;
     const yEnd = Math.min(size, y + chunkRows);
     const polarCapSize = generator.typeParams.polarCapSize;
     const waterLevel = generator.typeParams.waterLevel;
     const cfg = generator.typeParams.relief;
-    for(let yy=y; yy<yEnd; yy++){
+    const firstRow=y;
+    for(; y<yEnd; y++){
+      if(y>0 && performance.now()>=stopAt && y!==firstRow)break;
+      const yy=y;
       const lat = (yy / size) * Math.PI;
       const latToEquator = Math.min(lat, Math.PI - lat) / (Math.PI / 2);
       const latN = latToEquator;
@@ -589,12 +593,14 @@ export function generatePlanetTextureAsync(systemSeed, planetIndex, planetType, 
         }
       }
     }
-    y = yEnd;
   }
   return new Promise((resolve) => {
-    function step(){
+    function step(deadline){
       if(opts.signal?.aborted){resolve(null);return;}
-      processChunk();
+      // requestIdleCallback can time out; never spend a full texture slice
+      // when the browser has almost no idle time. Always advance one row.
+      const remaining=deadline?.timeRemaining?.() ?? 3;
+      processChunk(Math.max(.8,Math.min(3,remaining-1)));
       if (y < size){
         if (typeof window.requestIdleCallback === 'function') {
           window.requestIdleCallback(step, { timeout: 100 });

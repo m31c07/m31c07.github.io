@@ -1,11 +1,11 @@
 // src/ui/PlanetView.js
-import { generatePlanetTexture, generatePlanetTextureAsync } from '../utils/proceduralTextures.js';
+import { generatePlanetTexture, generatePlanetTextureAsync } from '../utils/proceduralTextures.js?v=orbits-r4';
 import WebGLRenderer from '../renderers/WebGLRenderer.js';
-import { createOrbitalScenery } from '../renderers/OrbitalScenery.js';
+import { createOrbitalScenery } from '../renderers/OrbitalScenery.js?v=orbits-r4';
 import { CanvasControls } from './CanvasControls.js';
 import { gameConfig } from '../config/gameConfig.js';
 import { hexToRgbArray } from '../utils/utils.js';
-import { createFrameGate, getVisualHours } from '../core/clock.js';
+import { createFrameGate, getVisualHours } from '../core/clock.js?v=orbits-r4';
 
 
 // getPlanetColor is imported from StarSystemView.js

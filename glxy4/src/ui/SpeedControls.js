@@ -102,7 +102,8 @@ export function initSpeedControls() {
 
   function updateDateLine() {
     void computeTotalHours();
-    dateLine.textContent = formatCalendar();
+    const date = formatCalendar();
+    if(dateLine.textContent!==date)dateLine.textContent=date;
   }
 
   const pauseBtn = makeButton('⏸', 'Пауза', 0);

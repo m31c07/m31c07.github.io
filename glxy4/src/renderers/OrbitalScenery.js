@@ -31,7 +31,7 @@ const RING_FRAG = [
   ' float along=dot(ringPos,uLight);',
   ' float ray=length(ringPos-along*uLight);',
   ' float shadow=along<0.?mix(.12,1.,smoothstep(.88,1.08,ray)):1.;',
-  ' gl_FragColor=vec4(band.rgb*shadow,band.a*uFade*edge*limb);',
+  ' gl_FragColor=vec4(band.rgb*shadow*.77,band.a*uFade*edge*limb);',
   '}'
 ].join('\n');
 const BELT_VERT = VERTEX_HEADER + [
@@ -227,7 +227,11 @@ export function createOrbitalScenery(renderer, planets, belts, orbitScale) {
       gl.uniform3f(u.uLight,dx/lightLen/norm,dy/lightLen/norm,lightZ/norm);
       gl.uniform1f(u.uTilt,(ring.tilt||0)+.16);
       gl.uniform1f(u.uAspect,.48+Math.abs(ring.tilt||0)*.62);
-      gl.uniform1f(u.uFade,clamp((zoom*radius*2-3)/6,.35,1));
+      // When the whole ring spans a few dozen CSS pixels, suppress the
+      // luminous halo even if its narrow bands merge into one texel.
+      const screenDiameter=2*ring.outerRadius*radius*zoom;
+      const detail=clamp((screenDiameter-24)/86,0,1);
+      gl.uniform1f(u.uFade,.24+.48*detail*detail*(3-2*detail));
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D,texture);
       gl.uniform1i(u.uProfile,0);
