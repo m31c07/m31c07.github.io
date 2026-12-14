@@ -1,6 +1,7 @@
 // src/ui/PlanetView.js
 import { generatePlanetTexture, generatePlanetTextureAsync } from '../utils/proceduralTextures.js';
 import WebGLRenderer from '../renderers/WebGLRenderer.js';
+import { createOrbitalScenery } from '../renderers/OrbitalScenery.js';
 import { CanvasControls } from './CanvasControls.js';
 import { gameConfig } from '../config/gameConfig.js';
 import { hexToRgbArray, computeTotalHours } from '../utils/utils.js';
@@ -23,6 +24,13 @@ export function renderPlanetScreen(canvas, star, planet, planetIndex, onGalaxy, 
   const textureAbort = new AbortController();
   let textureDirty=true;
   const renderer = new WebGLRenderer(canvas);
+  const maxPlanetSprite = renderer.gl.getParameter(renderer.gl.ALIASED_POINT_SIZE_RANGE)[1] * .7;
+  let scenery;
+  if (planet.rings) {
+    try { scenery = createOrbitalScenery(renderer, [planet], [], 1); }
+    catch (e) { console.warn('Planet rings unavailable:', e); }
+  }
+
   const controls = new CanvasControls(canvas, planet, {
     renderer,
     cameraKey: 'planetCamera',
@@ -58,7 +66,7 @@ export function renderPlanetScreen(canvas, star, planet, planetIndex, onGalaxy, 
     controls.panBounds = { centerX: canvas.width/2, centerY: canvas.height/2, limit: 0 };
     controls.offsetX = window.innerWidth/2 - canvas.width/2 * controls.scale;
     controls.offsetY = window.innerHeight/2 - canvas.height/2 * controls.scale;
-    try { draw(); } catch (_) {}
+    textureDirty = true;
   };
   
 
@@ -270,6 +278,11 @@ export function renderPlanetScreen(canvas, star, planet, planetIndex, onGalaxy, 
     // Planet center
     const planetColor = planetColorCached;
     const planetMult = planetScale * Math.max(30 / planet.size, 3);
+    const diameter = scenery
+      ? Math.min(planet.size * planetMult, canvas.width * .88 / planet.rings.outerRadius,
+          canvas.height * 1.15 / planet.rings.outerRadius, maxPlanetSprite) / scale
+      : planet.size * planetMult;
+
     const phase = Math.sin(planet._orbitProgress ?? 0);
     const frontness = -phase;
     const depthFactor = 0.925 + 0.075 * frontness;
@@ -283,7 +296,7 @@ export function renderPlanetScreen(canvas, star, planet, planetIndex, onGalaxy, 
       vertices: [cx, cy],
       position: [cx, cy],
       starPosition: [starX, starY],
-      pointSize: (planet.size * planetMult) * controls.getCameraState().scale,
+      pointSize: diameter * scale,
       color: planetColor,
       texture: planetTexture,
       rotationOffset: planet._rotationOffset,
@@ -291,8 +304,9 @@ export function renderPlanetScreen(canvas, star, planet, planetIndex, onGalaxy, 
       lightZ,
       drawMode: renderer.gl.POINTS
     });
-
-    
+    if (scenery) {
+      scene.objects.push({type:'orbitalScenery',draw:()=>scenery.drawRing(planet,cx,cy,diameter/2,starX,starY,lightZ,scale)});
+    }
 
     // Breadcrumb
     // Text rendering removed
@@ -333,6 +347,7 @@ export function renderPlanetScreen(canvas, star, planet, planetIndex, onGalaxy, 
   }
 
   function cleanup() {
+    scenery?.cleanup();
     textureAbort.abort(); 
     cancelAnimationFrame(animationId); 
     controls.destroy(); 

@@ -83,7 +83,50 @@ export function generatePlanetarySystem(starName, starX = 0, starY = 0, systemSe
     system.planets.push(planet);
   }
 
+  // Only decorative orbital scenery uses this independent seed. Planet/moon
+  // identities, sizes and orbits remain identical in existing saves.
+  if (homeSystem && !system.planets.some(planet => planet.rings)) {
+    const outer = system.planets.find(planet => planet.type === 'gas') ?? system.planets.at(-1);
+    outer.rings = generateRings(outer.axialTilt, 120, createSeededRNG((systemSeed ^ 0x4341494e) >>> 0));
+  }
+  system.asteroidBelts = generateAsteroidBelts(system.planets, systemSeed, homeSystem);
   return system;
+}
+
+function generateAsteroidBelts(planets, seed, homeSystem) {
+  const rand = createSeededRNG((seed ^ 0x41535452) >>> 0);
+  const candidates = [];
+  let previousOuter = 44;
+  for (const planet of planets) {
+    // All coordinates are unprojected orbital units, not screen pixels.
+    const moonExtent = Math.max(0, ...planet.moons.map(moon => moon.orbitRadius + moon.size / 2));
+    const ringExtent = planet.rings ? planet.rings.outerRadius * planet.size / 2 : 0;
+    const extent = Math.max(planet.size / 2, moonExtent, ringExtent);
+    const innerLimit = planet.orbitRadius - extent;
+    if (innerLimit - previousOuter >= 31) {
+      candidates.push([previousOuter + 8, innerLimit - 8]);
+    }
+    previousOuter = Math.max(previousOuter, planet.orbitRadius + extent);
+  }
+  candidates.push([previousOuter + 12, previousOuter + 41]);
+  // One home-system belt makes the new view discoverable. Other systems
+  // include sparse belts, never a placeholder band at every empty radius.
+  const roll = rand();
+  const count = homeSystem ? 1 : roll < .26 ? 0 : roll < .88 ? 1 : 2;
+  for (let i = candidates.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    [candidates[i], candidates[j]] = [candidates[j], candidates[i]];
+  }
+  return candidates.slice(0, count).map(([a,b]) => {
+    const radius = (a + b) / 2;
+    const width = Math.min((b - a) * .80, 31);
+    return {
+      innerRadius: radius - width / 2,
+      outerRadius: radius + width / 2,
+      orbitSpeed: .063 * Math.pow(100 / radius, 1.5),
+      seed: Math.floor(rand() * 4294967296)
+    };
+  }).sort((a,b) => a.innerRadius - b.innerRadius);
 }
 
 function generateMoonsWithProperSpacing(count, systemSeed, planetIndex, planetType, planetName, planetSize) {

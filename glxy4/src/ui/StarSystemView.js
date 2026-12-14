@@ -2,6 +2,7 @@
 import { gameConfig } from '../config/gameConfig.js';
 import { CanvasControls } from './CanvasControls.js';
 import WebGLRenderer from '../renderers/WebGLRenderer.js';
+import { createOrbitalScenery } from '../renderers/OrbitalScenery.js';
 import { hexToRgbArray, computeTotalHours } from '../utils/utils.js';
 import { generatePlanetTexture, generatePlanetTextureAsync } from '../utils/proceduralTextures.js';
 
@@ -202,7 +203,7 @@ export function renderStarSystem(canvas, star, explorationSystem, onBack, onPlan
     projectionMatrix[5] = -2 / canvas.height;
     controls.panBounds = { centerX: canvas.width/2, centerY: canvas.height/2, limit: Math.min(canvas.width, canvas.height)/2 };
     isStaticElementsDirty = true;
-    try { drawSystem(); } catch (_) {}
+    textureDirty = true;
   };
   window.addEventListener('resize', onResize);
 
@@ -210,6 +211,13 @@ export function renderStarSystem(canvas, star, explorationSystem, onBack, onPlan
   const orbitScale = 5;
   // Apply 5× scale for planet/moon cluster visuals in system view
   const clusterScale = 5;
+  const belts = star?.planets?.asteroidBelts ?? [];
+  const maxPlanetSprite = renderer.gl.getParameter(renderer.gl.ALIASED_POINT_SIZE_RANGE)[1] * .7;
+  let scenery;
+  try {
+    scenery = createOrbitalScenery(renderer, star?.planets?.planets ?? [], belts, orbitScale);
+  } catch (e) { console.warn('Orbital scenery unavailable:', e); }
+
 
   // Auto-fit system to viewport and expand panning bounds to full extent
   {
@@ -229,7 +237,7 @@ export function renderStarSystem(canvas, star, explorationSystem, onBack, onPlan
         }
       }
     }
-    const maxExtent = maxPlanetOrbit + maxMoonOrbit;
+    const maxExtent = Math.max(maxPlanetOrbit + maxMoonOrbit, (belts.at(-1)?.outerRadius ?? 0) * orbitScale);
     const viewportRadius = Math.min(canvas.width, canvas.height) / 2 * 0.9;
     if (maxExtent > 0) {
       const desiredScale = Math.min(controls.zoomLimits.max, Math.max(controls.zoomLimits.min, viewportRadius / maxExtent));
@@ -411,6 +419,9 @@ export function renderStarSystem(canvas, star, explorationSystem, onBack, onPlan
     viewMatrix[12] = offsetX; viewMatrix[13] = offsetY; viewMatrix[14] = 0; viewMatrix[15] = 1;
 
     renderer.setCamera(projectionMatrix, viewMatrix);
+    if (scenery && belts.length) {
+      scene.objects.push({type:'orbitalScenery', draw:()=>scenery.drawBelts(centerX,centerY,totalHours,scale)});
+    }
     
     // Draw planets behind the star
     if (behindPlanets.length) {
@@ -486,6 +497,13 @@ export function renderStarSystem(canvas, star, explorationSystem, onBack, onPlan
     const sx = x * scale + offsetX;
     const sy = y * scale + offsetY;
     
+    const radius = Math.min(planet.size * clusterScale, maxPlanetSprite / scale) / 2;
+    const ringReach = (planet.rings?.outerRadius ?? 0) * radius * scale;
+    if (scenery && planet.rings && ringReach >= 3 && sx >= -ringReach && sx <= canvas.width + ringReach
+      && sy >= -ringReach && sy <= canvas.height + ringReach) {
+      scene.objects.push({type:'orbitalScenery',draw:()=>scenery.drawRing(planet,x,y,radius,centerX,centerY,lightZ,scale)});
+    }
+
     // Scale the click area with the planet's visual size
     const planetVisualSize = (planet.size * clusterScale) * scale;
     const clickAreaSize = Math.max(24, planetVisualSize); // Minimum 24px for usability
@@ -575,6 +593,18 @@ export function renderStarSystem(canvas, star, explorationSystem, onBack, onPlan
     const centerX = canvas.width / 2;
     const centerY = canvas.height / 2;
 
+    if (showSystemPlanetLabels && scenery) {
+      labelsCtx.fillStyle = '#c9baa5';
+      for (const [i,belt] of belts.entries()) {
+        const r = (belt.innerRadius + belt.outerRadius) / 2 * orbitScale;
+        const x = (centerX - r * .8) * scale + offsetX;
+        const y = (centerY + r * .3) * scale + offsetY;
+        if(x >= 3 && x <= labelsCanvas.width - 95 && y >= 3 && y <= labelsCanvas.height - 4){
+          labelsCtx.fillText(belts.length > 1 ? 'Пояс ' + (i + 1) : 'Пояс астероидов', x, y);
+        }
+      }
+    }
+
     const lerp = (a, b, t) => a + (b - a) * t; // плавное приближение
 
     if (star.planets && star.planets.planets) {
@@ -627,6 +657,7 @@ export function renderStarSystem(canvas, star, explorationSystem, onBack, onPlan
     textureAbort.abort();
     cancelAnimationFrame(animationId);
     controls.destroy();
+    scenery?.cleanup();
     if (renderer) {
       try { renderer.cleanup(); } catch (e) { console.error('Renderer cleanup error:', e); }
     }

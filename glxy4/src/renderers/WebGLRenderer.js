@@ -480,7 +480,8 @@ const fsSource = `
     // Render all objects in scene
     scene.objects.forEach((obj, index) => {
       try {
-        this.renderObject(obj);
+        if (obj.type === 'orbitalScenery') obj.draw();
+        else this.renderObject(obj);
       } catch (error) {
         console.error(`Error rendering object ${index}:`, error, obj);
       }
