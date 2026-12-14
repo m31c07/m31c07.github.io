@@ -52,9 +52,11 @@ const BELT_FRAG = [
   'precision mediump float; varying float vTone; uniform float uOpacity;',
   'void main(){',
   ' vec2 p=gl_PointCoord*2.-1.;',
-  ' float a=1.-smoothstep(.24,1.,dot(p,p));',
-  ' vec3 color=mix(vec3(.48,.53,.60),vec3(.90,.77,.59),vTone);',
-  ' gl_FragColor=vec4(color,a*(.34+vTone*.45)*uOpacity);',
+  ' vec2 q=vec2(p.x*.96+p.y*.23,p.y*1.15);',
+  ' float a=1.-smoothstep(.26,1.,dot(q,q));',
+  ' float shade=mix(.55,1.,smoothstep(-.75,.65,-p.x-.45*p.y));',
+  ' vec3 color=mix(vec3(.26,.26,.27),vec3(.49,.46,.43),vTone)*shade;',
+  ' gl_FragColor=vec4(color,a*(.21+vTone*.22)*uOpacity);',
   '}'
 ].join('\n');
 // Pixel coverage matters more than raw camera scale: the same system
@@ -72,7 +74,7 @@ const DUST_FRAG = [
   ' if(d>uWidth)discard;',
   ' float grain=.8+.13*sin(vP.x*17.+vP.y*9.)+.07*sin(vP.y*31.-vP.x*14.);',
   ' float dust=(1.-smoothstep(0.,uWidth,d))*grain;',
-  ' gl_FragColor=vec4(.47,.46,.44,.17*dust*uOpacity);',
+  ' gl_FragColor=vec4(.42,.44,.46,.15*dust*uOpacity);',
   '}'
 ].join('\n');
 const RATE = [1.24, 1.07, .94, .81];
@@ -184,9 +186,11 @@ export function createOrbitalScenery(renderer, planets, belts, orbitScale) {
       for(const {belt,buffer} of beltBuffers){
         const radius=(belt.innerRadius+belt.outerRadius)*orbitScale/2;
         const pxRadius=radius*zoom;
-        // Don't draw individual points at system-overview scale. Subpixel
-        // point sizes clamp to 1px on many GPUs and accumulate into a bright loop.
-        const blend=clamp((pxRadius-100)/150,0,1);
+        // A wide arc may already span the viewport while its band is still
+        // only a few pixels thick. Resolve rocks by the band's screen thickness,
+        // not the orbit's apparent radius.
+        const pxBandWidth=(belt.outerRadius-belt.innerRadius)*orbitScale*zoom*.5;
+        const blend=clamp((pxBandWidth-22)/42,0,1);
         const details=blend*blend*(3-2*blend);
         if(details<1){
           const d=dustProgram,du=d.u;
