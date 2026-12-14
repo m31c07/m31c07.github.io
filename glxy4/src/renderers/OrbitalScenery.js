@@ -55,8 +55,8 @@ const BELT_FRAG = [
   ' vec2 q=vec2(p.x*.96+p.y*.23,p.y*1.15);',
   ' float a=1.-smoothstep(.26,1.,dot(q,q));',
   ' float shade=mix(.55,1.,smoothstep(-.75,.65,-p.x-.45*p.y));',
-  ' vec3 color=mix(vec3(.26,.26,.27),vec3(.49,.46,.43),vTone)*shade;',
-  ' gl_FragColor=vec4(color,a*(.21+vTone*.22)*uOpacity);',
+  ' vec3 color=mix(vec3(.29,.29,.30),vec3(.60,.57,.53),vTone)*shade;',
+  ' gl_FragColor=vec4(color,a*(.31+vTone*.23)*uOpacity);',
   '}'
 ].join('\n');
 // Pixel coverage matters more than raw camera scale: the same system
@@ -73,8 +73,8 @@ const DUST_FRAG = [
   ' float d=abs(length(vP)-1.);',
   ' if(d>uWidth)discard;',
   ' float grain=.8+.13*sin(vP.x*17.+vP.y*9.)+.07*sin(vP.y*31.-vP.x*14.);',
-  ' float dust=(1.-smoothstep(0.,uWidth,d))*grain;',
-  ' gl_FragColor=vec4(.42,.44,.46,.15*dust*uOpacity);',
+  ' float dust=(1.-smoothstep(uWidth*.19,uWidth,d))*grain;',
+  ' gl_FragColor=vec4(.53,.56,.58,.40*dust*uOpacity);',
   '}'
 ].join('\n');
 const RATE = [1.24, 1.07, .94, .81];
@@ -192,14 +192,15 @@ export function createOrbitalScenery(renderer, planets, belts, orbitScale) {
         const pxBandWidth=(belt.outerRadius-belt.innerRadius)*orbitScale*zoom*.5;
         const blend=clamp((pxBandWidth-22)/42,0,1);
         const details=blend*blend*(3-2*blend);
-        if(details<1){
+        // Keep a visible diffuse belt even in the rock detail view.
+        {
           const d=dustProgram,du=d.u;
           start(d,quad,2);
           gl.uniform2f(du.uCenter,x,y);
           gl.uniform1f(du.uRadius,radius);
           const geoWidth=(belt.outerRadius-belt.innerRadius)*orbitScale/(2*radius);
-          gl.uniform1f(du.uWidth,clamp(Math.max(geoWidth,3.8/Math.max(1,pxRadius)),.024,.12));
-          gl.uniform1f(du.uOpacity,1-details);
+          gl.uniform1f(du.uWidth,clamp(Math.max(geoWidth*1.22,6.4/Math.max(1,pxRadius)),.024,.14));
+          gl.uniform1f(du.uOpacity,1-.42*details);
           gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
           gl.disableVertexAttribArray(d.attribute);
         }
