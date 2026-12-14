@@ -44,12 +44,12 @@ const BELT_VERT = VERTEX_HEADER + [
   '}'
 ].join('\n');
 const BELT_FRAG = [
-  'precision mediump float; varying float vTone;',
+  'precision mediump float; varying float vTone; uniform float uOpacity;',
   'void main(){',
   ' vec2 p=gl_PointCoord*2.-1.;',
   ' float a=1.-smoothstep(.24,1.,dot(p,p));',
   ' vec3 color=mix(vec3(.48,.53,.60),vec3(.90,.77,.59),vTone);',
-  ' gl_FragColor=vec4(color,a*(.34+vTone*.45));',
+  ' gl_FragColor=vec4(color,a*(.34+vTone*.45)*uOpacity);',
   '}'
 ].join('\n');
 const RATE = [1.24, 1.07, .94, .81];
@@ -134,7 +134,7 @@ export function createOrbitalScenery(renderer, planets, belts, orbitScale) {
       for(const planet of planets)if(planet.rings){const t=makeProfile(gl,planet.rings);textures.push(t);ringTextures.set(planet,t);}
     }
     if(belts.length){
-      beltProgram=buildProgram(gl,BELT_VERT,BELT_FRAG,['uProj','uView','uCenter','uRadii','uPhase','uZoom']);
+      beltProgram=buildProgram(gl,BELT_VERT,BELT_FRAG,['uProj','uView','uCenter','uRadii','uPhase','uZoom','uOpacity']);
       programs.push(beltProgram);
       beltBuffers=belts.map(b=>{const buffer=geometry(gl,beltPoints(b.seed));buffers.push(buffer);return {belt:b,buffer};});
     }
@@ -152,6 +152,9 @@ export function createOrbitalScenery(renderer, planets, belts, orbitScale) {
     drawBelts(x,y,hours,zoom){
       if(!beltProgram)return;
       const prog=beltProgram,u=prog.u;
+      // Distant belts read as a faint dust band, not a lane of bright stars.
+      const near=clamp((zoom-.14)/.42,0,1);
+      const opacity=.24+.76*near*near*(3-2*near);
       for(const {belt,buffer} of beltBuffers){
         start(prog,buffer,4);
         gl.uniform2f(u.uCenter,x,y);
@@ -159,6 +162,7 @@ export function createOrbitalScenery(renderer, planets, belts, orbitScale) {
         const t=hours*belt.orbitSpeed;
         gl.uniform4f(u.uPhase,(t*RATE[0])%TAU,(t*RATE[1])%TAU,(t*RATE[2])%TAU,(t*RATE[3])%TAU);
         gl.uniform1f(u.uZoom,zoom);
+        gl.uniform1f(u.uOpacity,opacity);
         gl.drawArrays(gl.POINTS,0,zoom<.18?250:BELT_POINTS);
       }
       gl.disableVertexAttribArray(prog.attribute);
