@@ -3,101 +3,137 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="referrer" content="strict-origin-when-cross-origin">
-<meta name="theme-color" content="#111318">
+<meta name="theme-color" content="#101114">
+<meta name="referrer" content="no-referrer">
 <title>M31 Music</title>
 <style>
-:root{color-scheme:dark;--bg:#111318;--panel:#1b1e25;--text:#f1f2f5;--muted:#9ba2b1;--accent:#b9daff;--line:#323742}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}main{max-width:720px;margin:auto;padding:calc(20px + env(safe-area-inset-top)) 16px calc(32px + env(safe-area-inset-bottom))}header{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:24px}h1{font-size:26px;letter-spacing:-1px;margin:0}h2{font-size:19px;margin:0 0 12px}p{margin:0 0 12px}.muted{color:var(--muted);font-size:14px}.panel{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:16px;margin-bottom:14px}label{display:block;font-weight:600;margin-bottom:8px}textarea,select,button,a.button{font:inherit;border-radius:10px}textarea{width:100%;min-height:80px;resize:vertical;background:#111318;color:var(--text);border:1px solid var(--line);padding:12px;font-size:16px}button,a.button{cursor:pointer;min-height:44px;border:1px solid var(--line);padding:9px 15px;background:var(--panel);color:var(--text);font-weight:600;text-decoration:none;display:inline-flex;align-items:center;justify-content:center}button.primary{background:var(--accent);color:#14263a;border:0}button:focus-visible,a:focus-visible,textarea:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.actions .primary{flex:1}.widget{overflow:hidden;border-radius:13px;background:#fff;min-height:200px}iframe{display:block;border:0;width:100%;height:clamp(420px,65vh,760px);background:#fff}select{background:#111318;color:var(--text);border:1px solid var(--line);padding:8px;min-height:44px}details summary{cursor:pointer;color:var(--muted);padding:3px 0}details[open] summary{margin-bottom:12px}[hidden]{display:none!important}#status{margin-top:12px;overflow-wrap:anywhere}#status.error{color:#ffaca9}#playerhead{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}#playerhead h2{margin:0}.small{font-size:13px}.accent{color:var(--accent)}@media(max-width:420px){main{padding-left:12px;padding-right:12px}.panel{padding:12px}h1{font-size:24px}}
+:root{color-scheme:dark;--bg:#101114;--panel:#1a1c21;--border:#2c3038;--text:#f5f6fa;--muted:#989eaa;--accent:#b5fe59}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px/1.4 system-ui,-apple-system,sans-serif}button,input{font:inherit}button{color:inherit;cursor:pointer;border:0;background:transparent}button:disabled{opacity:.35;cursor:default}button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:3px}main{max-width:760px;margin:auto;padding:calc(24px + env(safe-area-inset-top)) 16px calc(245px + env(safe-area-inset-bottom))}
+header{display:flex;align-items:center;justify-content:space-between;margin-bottom:24px}h1{font-size:24px;letter-spacing:-.7px;margin:0}h1 span{color:var(--accent)}.round{border:1px solid var(--border);border-radius:12px;min-height:44px;padding:8px 13px}.round:hover{background:var(--panel)}.hero{display:flex;align-items:center;gap:16px;margin:0 0 22px}.cover{flex:0 0 100px;width:100px;height:100px;border-radius:18px;background:#26361d;display:grid;place-items:center;font-size:36px;color:var(--accent);overflow:hidden}.cover img{width:100%;height:100%;object-fit:cover}h2{font-size:24px;line-height:1.15;margin:0 0 8px;overflow-wrap:anywhere}.muted{color:var(--muted);font-size:14px}.toolbar{display:flex;gap:8px;align-items:center;margin-bottom:10px}input{max-width:100%;min-width:0;border:1px solid var(--border);border-radius:12px;background:var(--panel);color:var(--text);padding:11px 12px;width:100%;font-size:16px}.toolbar input{flex:1}.primary{background:var(--accent);color:#14210a;border:0;font-weight:700;padding:12px 16px;border-radius:12px;min-height:44px}.panel{border:1px solid var(--border);background:var(--panel);padding:16px;border-radius:16px;margin:12px 0}.panel label{display:block;margin:10px 0 6px}.panel p{margin:8px 0}.buttons{display:flex;gap:8px;margin-top:12px}.buttons .primary{flex:1}#status{min-height:22px;margin:12px 0;overflow-wrap:anywhere}#status.error{color:#ffaca9}.track{width:100%;display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:12px;text-align:left;align-items:center;padding:12px 9px;border-bottom:1px solid var(--border);min-height:58px}.track:hover,.track.active{background:var(--panel)}.track.active .name,.track.active .num{color:var(--accent)}.num{color:var(--muted);font-variant-numeric:tabular-nums;text-align:center}.name,.artist{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.name{font-weight:600}.artist,.duration{font-size:13px;color:var(--muted)}.duration{font-variant-numeric:tabular-nums}.dock{position:fixed;bottom:0;left:0;right:0;background:#1a1c21;border-top:1px solid var(--border);padding:12px 16px calc(10px + env(safe-area-inset-bottom));z-index:2}.dock-inner{max-width:728px;margin:auto}.now{display:flex;justify-content:space-between;align-items:center;gap:10px}.now>div{min-width:0;flex:1}.now b,.now small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.now small{color:var(--muted)}.seek{width:100%;display:block;accent-color:var(--accent);height:24px;padding:0;margin:8px 0 0;background:transparent;border:0}.times{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}.controls{display:flex;align-items:center;justify-content:space-between;max-width:440px;margin:3px auto 0;gap:12px}.control{height:44px;min-width:44px;display:grid;place-items:center;font-size:20px;border-radius:50%;color:var(--muted)}.control.on{color:var(--accent)}.control.main{background:var(--accent);color:#14210a;width:56px;height:56px;font-size:26px}.control svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.control.main svg{width:28px;height:28px;fill:currentColor;stroke:none}[hidden]{display:none!important}@media(max-width:380px){.cover{flex-basis:80px;width:80px;height:80px}.controls{gap:4px}}
 </style>
 </head>
 <body>
 <main>
-<header><h1>M31 <span class="accent">Music</span></h1><span class="muted">VK · Lite</span></header>
-<section class="panel" id="player" hidden>
-<div id="playerhead"><h2>Мой плейлист</h2><button id="change" type="button">Изменить</button></div>
-<div class="widget" id="widget"></div>
+<header><h1>M31 <span>Music</span></h1><button class="round" id="settings" type="button" aria-label="Настройки">Плейлист</button></header>
+<section id="setup" class="panel" hidden>
+<form id="form"><label for="link">Ссылка на плейлист VK</label><input id="link" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://vk.ru/music/playlist/…" required>
+<p class="muted">Ссылка сохраняется на этом устройстве. Музыка воспроизводится напрямую с VK.</p>
+<div class="buttons"><button class="primary" type="submit">Загрузить</button><button class="round" id="forget" type="button">Забыть</button></div></form>
+</section>
+<section id="library" hidden>
+<div class="hero"><div class="cover" id="cover" aria-hidden="true">♫</div><div><h2 id="title">Плейлист</h2><div id="summary" class="muted"></div></div></div>
+<div class="toolbar"><button class="primary" id="start" type="button">▶ Играть</button><input id="filter" placeholder="Поиск по трекам" aria-label="Поиск по трекам"><button class="round" id="reload" title="Обновить плейлист" aria-label="Обновить плейлист" type="button">↻</button></div>
+<div id="tracks"></div>
+</section>
 <p id="status" class="muted" role="status" aria-live="polite"></p>
-<div class="actions"><button id="reload" type="button">Перезагрузить</button><a class="button" id="openVk" target="_blank" rel="noopener noreferrer">Открыть в VK ↗</a></div>
-<p class="muted small" style="margin-top:12px;margin-bottom:0">Доступность и длительность воспроизведения определяет VK. Плеер не обходит ограничения сервиса.</p>
-</section>
-<section class="panel" id="setup">
-<h2>Подключить плейлист</h2>
-<form id="form">
-<label for="source">Ссылка на плейлист VK</label>
-<textarea id="source" placeholder="https://vk.ru/music/playlist/…" spellcheck="false" autocapitalize="off" autocomplete="off" required></textarea>
-<p class="muted">Можно также вставить код из «Поделиться → Экспортировать». Ссылка сохраняется только в этом браузере.</p>
-<details><summary>Настройки подключения</summary><label for="host">Домен виджета</label><select id="host"><option value="vk.ru">vk.ru</option><option value="vk.com">vk.com</option></select></details>
-<div class="actions"><button class="primary" type="submit">Открыть плейлист</button><button id="forget" type="button" hidden>Забыть</button></div>
-<p id="parseError" class="muted" role="alert" hidden></p>
-</form>
-</section>
 </main>
+<div class="dock" id="dock" hidden>
+<div class="dock-inner">
+<div class="now"><div><b id="nowTitle">—</b><small id="nowArtist">—</small></div><span id="nowNumber" class="muted"></span></div>
+<input class="seek" id="seek" type="range" value="0" min="0" max="1000" aria-label="Позиция воспроизведения">
+<div class="times"><span id="elapsed">0:00</span><span id="total">0:00</span></div>
+<div class="controls">
+<button class="control" id="shuffle" type="button" aria-label="Перемешивание" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M3 6h3c4 0 6 12 10 12h5m-5-5 5 5-5 5M3 18h3c2 0 3-3 4-5m3-4c1-2 2-3 3-3h5m-5-5 5 5-5 5"/></svg></button>
+<button class="control" id="prev" type="button" aria-label="Предыдущий трек"><svg viewBox="0 0 24 24"><path d="M6 5v14m13-14L9 12l10 7z"/></svg></button>
+<button class="control main" id="play" type="button" aria-label="Воспроизвести"><svg viewBox="0 0 24 24"><path d="M8 4v16l13-8z"/></svg></button>
+<button class="control" id="next" type="button" aria-label="Следующий трек"><svg viewBox="0 0 24 24"><path d="M18 5v14M5 5l10 7-10 7z"/></svg></button>
+<button class="control" id="repeat" type="button" aria-label="Повтор плейлиста" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="m17 2 4 4-4 4M3 11V8a2 2 0 0 1 2-2h16M7 22l-4-4 4-4m14-3v5a2 2 0 0 1-2 2H3"/></svg></button>
+</div></div></div>
+<audio id="audio" preload="metadata"></audio>
 <script>
 'use strict';
-const $=id=>document.getElementById(id);
-const KEY='m31.music.playlist.v1';
-const hosts=['vk.ru','vk.com'];
-function parsePlaylist(raw){
-  const s=raw.trim();
-  // Parse the exported widget as text, never execute pasted JavaScript.
-  const embed=s.match(/VK\s*\.\s*Widgets\s*\.\s*Playlist\s*\(\s*["'][^"']+["']\s*,\s*(-?\d+)\s*,\s*(\d+)\s*,\s*["']([a-z0-9_-]*)["']/i);
-  if(embed)return {owner:embed[1],playlist:embed[2],hash:embed[3]};
-  let url;
-  try{url=new URL(s)}catch{throw Error('Вставь полную ссылку VK или код экспорта плейлиста.')}
-  if(url.protocol!=='https:'||!['vk.ru','vk.com','m.vk.ru','m.vk.com','www.vk.ru','www.vk.com'].includes(url.hostname))throw Error('Нужна HTTPS-ссылка на VK.');
-  const target=url.searchParams.get('z')||url.searchParams.get('act')||url.pathname;
-  const m=target.match(/(?:audio_playlist|(?:music\/)?playlist\/|(?:music\/)?album\/)(-?\d+)_(\d+)(?:_([a-z0-9-]+))?(?=$|[/?&#])/i);
-  if(!m)throw Error('Это не ссылка на конкретный плейлист. Открой плейлист и скопируй его ссылку.');
-  return {owner:m[1],playlist:m[2],hash:m[3]||url.searchParams.get('access_key')||url.searchParams.get('api_view')||''};
+const $=id=>document.getElementById(id), audio=$('audio'), KEY='m31.music.native.v1';
+const API='https://77-91-73-75.sslip.io/api/music/playlist';
+let source=null, tracks=[], selected=-1, shuffled=false, repeat=false, queue=[], historyTracks=[], busy=false, retried=false, serial=0, activeLoad=null;
+function parseLink(s){
+ const u=new URL(s.trim());
+ if(u.protocol!=='https:'||!['vk.ru','vk.com','m.vk.ru','m.vk.com','www.vk.ru','www.vk.com'].includes(u.hostname))throw Error('Нужна ссылка VK.');
+ const raw=u.searchParams.get('z')||u.pathname;
+ const m=raw.match(/(?:audio_playlist|(?:music\/)?playlist\/)(-?\d+)_(\d+)(?:_([a-z0-9]+))?(?=$|[/?&#])/i);
+ if(!m||!(m[3]||u.searchParams.get('access_key')))throw Error('Нужна ссылка на плейлист с ключом доступа.');
+ return {owner_id:Number(m[1]),playlist_id:Number(m[2]),access_key:m[3]||u.searchParams.get('access_key')};
 }
-function loadSaved(){try{return JSON.parse(localStorage.getItem(KEY)||'null')}catch{return null}}
-function save(data){try{localStorage.setItem(KEY,JSON.stringify(data));return true}catch{return false}}
-function valid(data){return data&&/^-?\d+$/.test(data.owner)&&/^\d+$/.test(data.playlist)&&/^[a-z0-9_-]*$/i.test(data.hash)&&hosts.includes(data.host)}
-let current=null, timer=null, frame=null;
-function status(text,error=false){$('status').textContent=text;$('status').classList.toggle('error',error)}
-function render(data){
-  if(!valid(data))return;
-  current=data;clearTimeout(timer);
-  $('player').hidden=false;$('setup').hidden=true;$('forget').hidden=false;
-  $('host').value=data.host;
-  $('openVk').href='https://'+data.host+'/music/playlist/'+data.owner+'_'+data.playlist+(data.hash?'_'+data.hash:'');
-  const u=new URL('https://'+data.host+'/widget_playlist.php');
-  const params={app:'0',width:'100%',_ver:'1',oid:data.owner,pid:data.playlist,hash:data.hash,startWidth:String(Math.max(280,$('widget').clientWidth)),url:location.origin+location.pathname,title:'M31 Music'};
-  for(const [key,value] of Object.entries(params))u.searchParams.set(key,value);
-  const f=document.createElement('iframe');frame=f;f.title='Плейлист VK Музыки';f.allow='autoplay; encrypted-media';f.referrerPolicy='strict-origin-when-cross-origin';
-  status('Загружаем виджет VK…');
-  f.addEventListener('load',()=>{if(frame!==f)return;clearTimeout(timer);status('Если треки отображаются, нажми на любой и проверь звук. Если нет — попробуй другой домен или код экспорта.')});
-  f.addEventListener('error',()=>{if(frame===f){clearTimeout(timer);status('Не удалось загрузить виджет. Попробуй другой домен.',true)}});
-  f.src=u.href;$('widget').replaceChildren(f);
-  timer=setTimeout(()=>{if(frame===f)status('VK долго отвечает. Попробуй перезагрузить или сменить домен.',true)},15000);
+function fmt(n){n=Math.floor(Number(n)||0);return Math.floor(n/60)+':'+String(n%60).padStart(2,'0')}
+function status(s,error=false){$('status').textContent=s;$('status').classList.toggle('error',error)}
+function save(v){try{localStorage.setItem(KEY,JSON.stringify(v))}catch{}}
+function load(){try{return JSON.parse(localStorage.getItem(KEY)||'null')}catch{return null}}
+function canonical(v){return 'https://vk.ru/music/playlist/'+v.owner_id+'_'+v.playlist_id+'_'+v.access_key}
+function rebuildQueue(){queue=tracks.map((_,i)=>i).filter(i=>i!==selected);if(shuffled)for(let i=queue.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[queue[i],queue[j]]=[queue[j],queue[i]]}}
+function render(){
+ const q=$('filter').value.trim().toLowerCase(), root=$('tracks');root.replaceChildren();
+ tracks.forEach((t,i)=>{
+  if(q&&!((i+1)+' '+t.title+' '+t.artist).toLowerCase().includes(q))return;
+  const b=document.createElement('button');b.type='button';b.className='track'+(i===selected?' active':'');b.disabled=!t.url;
+  const n=document.createElement('span');n.className='num';n.textContent=i===selected&&!audio.paused?'▶':String(i+1);
+  const text=document.createElement('span'), name=document.createElement('span'), artist=document.createElement('span');name.className='name';name.textContent=t.title||'Трек '+(i+1);artist.className='artist';artist.textContent=t.artist||'Неизвестный исполнитель';text.append(name,artist);
+  const d=document.createElement('span');d.className='duration';d.textContent=t.url?fmt(t.duration):'Недоступен';
+  b.append(n,text,d);b.onclick=()=>{if(i===selected)toggle();else{historyTracks=[];choose(i);rebuildQueue()}};root.append(b);
+ });
+ if(!root.children.length){const p=document.createElement('p');p.className='muted';p.textContent='Треки не найдены';root.append(p)}
 }
-$('form').addEventListener('submit',event=>{
-  event.preventDefault();$('parseError').hidden=true;
-  try{
-    const data={...parsePlaylist($('source').value),host:$('host').value};
-    if(!valid(data))throw Error('Некорректные параметры плейлиста.');
-    const saved=save(data);render(data);
-    if(!saved)status('Браузер не сохранил ссылку; после закрытия страницы её придётся ввести снова.');
-  }catch(e){$('parseError').hidden=false;$('parseError').textContent=e.message||'Не удалось открыть плейлист.'}
+function sync(){
+ const playing=!audio.paused&&!audio.ended;
+ $('play').innerHTML=playing?'<svg viewBox="0 0 24 24"><path d="M6 4h5v16H6zM15 4h5v16h-5z"/></svg>':'<svg viewBox="0 0 24 24"><path d="M8 4v16l13-8z"/></svg>';
+ $('play').setAttribute('aria-label',playing?'Пауза':'Воспроизвести');
+ if('mediaSession' in navigator){try{navigator.mediaSession.playbackState=playing?'playing':'paused'}catch{}}
+ render();
+}
+function metadata(){
+ const t=tracks[selected];if(!t)return;
+ $('dock').hidden=false;$('nowTitle').textContent=t.title||'Трек '+(selected+1);$('nowArtist').textContent=t.artist||'';$('nowNumber').textContent=(selected+1)+' / '+tracks.length;
+ $('total').textContent=fmt(t.duration);$('elapsed').textContent='0:00';$('seek').value='0';
+ if('mediaSession' in navigator&&'MediaMetadata' in window){try{navigator.mediaSession.metadata=new MediaMetadata({title:t.title||'Трек '+(selected+1),artist:t.artist||'',album:$('title').textContent})}catch{}}
+}
+async function playAudio(){try{await audio.play();status('')}catch(e){if(e.name!=='AbortError')status('Не удалось начать воспроизведение. Нажми ▶ ещё раз.',true)}}
+function choose(i,resetRetry=true){if(!tracks[i]?.url)return;selected=i;if(resetRetry)retried=false;audio.src=tracks[i].url;metadata();render();playAudio()}
+function next(manual=false){
+ if(selected<0){const i=tracks.findIndex(t=>t.url);if(i>=0)choose(i);return}
+ let i=-1;
+ if(shuffled){while(queue.length){const j=queue.shift();if(tracks[j]?.url){i=j;break}}if(i<0&&(repeat||manual)){rebuildQueue();while(queue.length){const j=queue.shift();if(tracks[j]?.url){i=j;break}}}}
+ else{for(let j=selected+1;j<tracks.length;j++)if(tracks[j].url){i=j;break}if(i<0&&(repeat||manual))i=tracks.findIndex(t=>t.url)}
+ if(i<0&&repeat&&tracks[selected]?.url)i=selected;
+ if(i>=0){historyTracks.push(selected);choose(i)}
+}
+function prev(){if(audio.currentTime>3){audio.currentTime=0;return}let i=historyTracks.pop();if(i===undefined){for(let j=selected-1;j>=0;j--)if(tracks[j].url){i=j;break}}if(i!==undefined)choose(i);else if(selected>=0)audio.currentTime=0}
+function toggle(){if(selected<0){if(shuffled){rebuildQueue();const i=queue.findIndex(j=>tracks[j].url);if(i>=0)choose(queue.splice(i,1)[0])}else next();return}if(audio.paused)playAudio();else audio.pause()}
+async function request(v,refresh=false){
+ const controller=new AbortController(), timeout=setTimeout(()=>controller.abort(),35000);
+ try{const r=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...v,refresh}),signal:controller.signal,cache:'no-store'});
+ const data=await r.json();if(!r.ok||!Array.isArray(data.tracks))throw Error(data.error||'HTTP '+r.status);return data}finally{clearTimeout(timeout)}
+}
+function apply(data,keep=false){
+ const oldId=tracks[selected]?.id;
+ tracks=data.tracks.filter(t=>t&&typeof t.id==='string');selected=keep?tracks.findIndex(t=>t.id===oldId):-1;
+ $('title').textContent=data.title||'Плейлист';$('summary').textContent=tracks.length+' треков · '+Math.round(tracks.reduce((a,t)=>a+(Number(t.duration)||0),0)/60)+' мин';
+ const cover=$('cover');cover.textContent='♫';if(typeof data.cover==='string'&&data.cover.startsWith('https://')){const img=new Image();img.alt='';img.referrerPolicy='no-referrer';img.src=data.cover;img.onerror=()=>{cover.textContent='♫'};cover.replaceChildren(img)}
+ $('library').hidden=false;$('setup').hidden=true;$('dock').hidden=selected<0;historyTracks=[];rebuildQueue();render();
+}
+async function open(v,refresh=false){
+ const n=++serial;busy=true;status('Загружаем плейлист…');$('reload').disabled=true;
+ try{const data=await request(v,refresh);if(n!==serial)return;audio.pause();audio.removeAttribute('src');audio.load();source=v;save(v);apply(data);status(tracks.length?'':'Плейлист пуст.')}
+ catch(e){if(n!==serial)return;$('setup').hidden=false;status(e.name==='AbortError'?'VPS не ответил вовремя.':(e.message==='Failed to fetch'?'Не удалось подключиться к VPS.':e.message),true)}
+ finally{if(n===serial){busy=false;$('reload').disabled=false}}
+}
+audio.addEventListener('error',async()=>{
+ if(retried||selected<0||!source||busy)return status('Трек не воспроизводится. Попробуй обновить плейлист.',true);
+ retried=true;const id=tracks[selected].id,n=serial,v=source;status('Обновляем ссылку на трек…');
+ try{const data=await request(v,true);if(n!==serial||tracks[selected]?.id!==id)return;const fresh=data.tracks.find(t=>t.id===id);if(!fresh?.url)throw Error();tracks[selected]={...tracks[selected],url:fresh.url};choose(selected,false)}catch{if(n===serial)status('Не удалось обновить ссылку на трек.',true)}
 });
-$('change').addEventListener('click',()=>{
-  $('setup').hidden=!$('setup').hidden;
-  if(!$('setup').hidden){$('source').value=$('openVk').href;$('source').scrollIntoView({block:'center'});$('source').focus()}
-});
-$('reload').addEventListener('click',()=>{if(current)render(current)});
-$('forget').addEventListener('click',()=>{
-  try{localStorage.removeItem(KEY)}catch{}
-  current=null;frame=null;clearTimeout(timer);$('widget').replaceChildren();$('player').hidden=true;$('setup').hidden=false;$('forget').hidden=true;$('source').value='';$('parseError').hidden=true;
-});
-const saved=loadSaved();
-if(location.hash.startsWith('#playlist=')){
-  try{
-    const data={...parsePlaylist(decodeURIComponent(location.hash.slice(10))),host:'vk.ru'};
-    if(!valid(data))throw Error('Некорректная ссылка.');
-    history.replaceState(null,'',location.pathname+location.search);
-    save(data);render(data);
-  }catch(e){$('parseError').hidden=false;$('parseError').textContent=e.message;}
-}else if(valid(saved))render(saved);
+audio.addEventListener('ended',()=>next());audio.addEventListener('play',sync);audio.addEventListener('pause',sync);
+function progress(){const d=Number.isFinite(audio.duration)&&audio.duration>0?audio.duration:tracks[selected]?.duration||0;$('elapsed').textContent=fmt(audio.currentTime);$('total').textContent=fmt(d);$('seek').value=d?1000*audio.currentTime/d:0}
+audio.addEventListener('timeupdate',progress);audio.addEventListener('loadedmetadata',progress);
+$('seek').oninput=()=>{if(Number.isFinite(audio.duration)&&audio.duration>0)audio.currentTime=audio.duration*Number($('seek').value)/1000};
+$('play').onclick=toggle;$('start').onclick=toggle;$('prev').onclick=prev;$('next').onclick=()=>next(true);
+$('shuffle').onclick=()=>{shuffled=!shuffled;$('shuffle').classList.toggle('on',shuffled);$('shuffle').setAttribute('aria-pressed',String(shuffled));rebuildQueue()};
+$('repeat').onclick=()=>{repeat=!repeat;$('repeat').classList.toggle('on',repeat);$('repeat').setAttribute('aria-pressed',String(repeat))};
+$('filter').oninput=render;$('reload').onclick=()=>{if(source)open(source,true)};
+$('settings').onclick=()=>{$('setup').hidden=!$('setup').hidden;if(!$('setup').hidden)$('link').focus()};
+$('form').onsubmit=e=>{e.preventDefault();try{open(parseLink($('link').value))}catch(e){status(e.message,true)}};
+$('forget').onclick=()=>{serial++;source=null;tracks=[];selected=-1;audio.pause();audio.removeAttribute('src');audio.load();try{localStorage.removeItem(KEY);localStorage.removeItem('m31.music.playlist.v1')}catch{}$('library').hidden=true;$('dock').hidden=true;$('setup').hidden=false;$('link').value='';status('')};
+if('mediaSession' in navigator){for(const [a,fn] of Object.entries({play:playAudio,pause:()=>audio.pause(),nexttrack:()=>next(true),previoustrack:prev,seekto:e=>{if(Number.isFinite(e.seekTime)&&Number.isFinite(audio.duration))audio.currentTime=Math.min(audio.duration,Math.max(0,e.seekTime))}})){try{navigator.mediaSession.setActionHandler(a,fn)}catch{}}}
+let initial=load();if(!initial){try{const old=JSON.parse(localStorage.getItem('m31.music.playlist.v1')||'null');if(old?.hash)initial={owner_id:Number(old.owner),playlist_id:Number(old.playlist),access_key:old.hash}}catch{}}
+if(location.hash.startsWith('#playlist=')){try{initial=parseLink(decodeURIComponent(location.hash.slice(10)));history.replaceState(null,'',location.pathname+location.search)}catch{}}
+if(initial){$('link').value=canonical(initial);open(initial)}else{$('setup').hidden=false;}
 </script>
 </body>
 </html>
