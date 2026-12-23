@@ -6,9 +6,58 @@ export function parseLink(s){
  if(!m)throw Error('Нужна ссылка на плейлист с ключом доступа.');
  return {owner_id:Number(m[1]),playlist_id:Number(m[2]),access_key:m[3]||u.searchParams.get('access_key')||''};
 }
-const API='https://77-91-73-75.sslip.io/api/music/playlist';
+const API='https://77-91-73-75.sslip.io/api/music/token';
+const STORAGE='m31.music.guest.v1';
+let token='', pending=null, seq=0;
+try{token=localStorage.getItem(STORAGE)||''}catch{}
+async function getToken(rejected=''){
+ if(token&&token!==rejected)return token;
+ if(!pending)pending=(async()=>{
+  const c=new AbortController(), timer=setTimeout(()=>c.abort(),20000);
+  try{
+   const r=await fetch(API,{cache:'no-store',signal:c.signal});
+   const d=await r.json();
+   if(!r.ok||typeof d.token!=='string'||!d.token)throw Error(d.error||'Токен недоступен');
+   token=d.token;try{localStorage.setItem(STORAGE,token)}catch{}
+   return token;
+  }finally{clearTimeout(timer)}
+ })().finally(()=>{pending=null});
+ return pending;
+}
+function jsonp(method,params,t){
+ return new Promise((resolve,reject)=>{
+  const cb='m31vk_'+Date.now()+'_'+(++seq), s=document.createElement('script');
+  const cleanup=()=>{clearTimeout(timer);s.remove();delete window[cb]};
+  const timer=setTimeout(()=>{cleanup();reject(Error('VK: таймаут'))},20000);
+  window[cb]=d=>{cleanup();if(d?.error){const e=Error(d.error.error_msg||'Ошибка VK');e.code=d.error.error_code;reject(e)}else if(d&&'response'in d)resolve(d.response);else reject(Error('Некорректный ответ VK'))};
+  s.onerror=()=>{cleanup();reject(Error('VK: ошибка сети'))};
+  s.referrerPolicy='no-referrer';
+  s.src='https://api.vk.ru/method/'+method+'?'+new URLSearchParams({...params,access_token:t,v:'5.293',callback:cb});
+  document.head.appendChild(s);
+ });
+}
+async function vk(method,params){
+ const t=await getToken();
+ try{return await jsonp(method,params,t)}catch(e){
+  if(Number(e.code)!==5&&!/token expired|invalid access token|access token has expired|user authorization failed/i.test(e.message))throw e;
+  const fresh=await getToken(t);
+  if(fresh===t)throw Error('VK отклонил токен. Попробуй позже.');
+  return jsonp(method,params,fresh);
+ }
+}
+const https=v=>typeof v==='string'&&v.startsWith('https://')?v:'';
+function art(o){for(const k of ['photo_600','photo_300','photo_270','photo_1200','photo_135','photo_68','photo_34','url']){const v=https(o?.[k]);if(v)return v}return ''}
+const ident=s=>String(s).split('_').slice(0,2).join('_');
 export async function request(v,refresh=false){
- const controller=new AbortController(), timeout=setTimeout(()=>controller.abort(),35000);
- try{const r=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...v,refresh}),signal:controller.signal,cache:'no-store'});
- const data=await r.json();if(!r.ok||!Array.isArray(data.tracks))throw Error(data.error||'HTTP '+r.status);return data}finally{clearTimeout(timeout)}
+ const pack=await vk('audio.getPlaylistById',{...v,extra_fields:'audio_ids'});
+ const p=pack.playlist||{}, ids=(pack.audio_ids||[]).map(x=>x.audio_id).filter(x=>typeof x==='string');
+ const byId=new Map();
+ for(let i=0;i<ids.length;i+=25){
+  const d=await vk('audio.getById',{audios:ids.slice(i,i+25).join(',')});
+  for(const t of (Array.isArray(d)?d:d.items||[]))byId.set(t.owner_id+'_'+t.id,t);
+ }
+ return {title:p.title||'Плейлист',cover:art(p.photo),tracks:ids.map((id,i)=>{
+  const t=byId.get(ident(id))||{}, a=t.album||{};
+  return {id:ident(id),artist:t.artist||'Unknown artist',title:t.title||'Track '+(i+1),duration:Number(t.duration)||0,url:https(t.url),cover:art(a.thumb)||art(a.photo)||art(t.thumb)||art(t.photo),album_title:a.title||''};
+ })};
 }
