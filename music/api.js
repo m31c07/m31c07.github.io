@@ -1,5 +1,12 @@
 export function parseLink(s){
- const u=new URL(s.trim());
+ const text=s.trim();
+ const widget=text.match(/\bVK\.Widgets\.Playlist\s*\(\s*(['"])[^'"]+\1\s*,\s*(-?\d+)\s*,\s*(\d+)\s*,\s*(['"])([A-Za-z0-9_-]*)\4\s*[,)]/);
+ if(widget){
+  const owner_id=Number(widget[2]),playlist_id=Number(widget[3]);
+  if(!Number.isSafeInteger(owner_id)||!owner_id||!Number.isSafeInteger(playlist_id)||playlist_id<=0)throw Error('Некорректный код плейлиста VK.');
+  return {owner_id,playlist_id,access_key:widget[5]};
+ }
+ const u=new URL(text);
  if(u.protocol!=='https:'||!['vk.ru','vk.com','m.vk.ru','m.vk.com','www.vk.ru','www.vk.com'].includes(u.hostname))throw Error('Нужна ссылка VK.');
  const raw=u.searchParams.get('z')||u.pathname;
  const m=raw.match(/(?:audio_playlist|(?:music\/)?playlist\/)(-?\d+)_(\d+)(?:_([a-z0-9]+))?(?=$|[/?&#])/i);
