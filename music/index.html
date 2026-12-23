@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta name="theme-color" content="#111318">
+<title>M31 Music</title>
+<style>
+:root{color-scheme:dark;--bg:#111318;--panel:#1b1e25;--text:#f1f2f5;--muted:#9ba2b1;--accent:#b9daff;--line:#323742}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}main{max-width:720px;margin:auto;padding:calc(20px + env(safe-area-inset-top)) 16px calc(32px + env(safe-area-inset-bottom))}header{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:24px}h1{font-size:26px;letter-spacing:-1px;margin:0}h2{font-size:19px;margin:0 0 12px}p{margin:0 0 12px}.muted{color:var(--muted);font-size:14px}.panel{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:16px;margin-bottom:14px}label{display:block;font-weight:600;margin-bottom:8px}textarea,select,button,a.button{font:inherit;border-radius:10px}textarea{width:100%;min-height:80px;resize:vertical;background:#111318;color:var(--text);border:1px solid var(--line);padding:12px;font-size:16px}button,a.button{cursor:pointer;min-height:44px;border:1px solid var(--line);padding:9px 15px;background:var(--panel);color:var(--text);font-weight:600;text-decoration:none;display:inline-flex;align-items:center;justify-content:center}button.primary{background:var(--accent);color:#14263a;border:0}button:focus-visible,a:focus-visible,textarea:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.actions .primary{flex:1}.widget{overflow:hidden;border-radius:13px;background:#fff;min-height:200px}iframe{display:block;border:0;width:100%;height:clamp(420px,65vh,760px);background:#fff}select{background:#111318;color:var(--text);border:1px solid var(--line);padding:8px;min-height:44px}details summary{cursor:pointer;color:var(--muted);padding:3px 0}details[open] summary{margin-bottom:12px}[hidden]{display:none!important}#status{margin-top:12px;overflow-wrap:anywhere}#status.error{color:#ffaca9}#playerhead{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}#playerhead h2{margin:0}.small{font-size:13px}.accent{color:var(--accent)}@media(max-width:420px){main{padding-left:12px;padding-right:12px}.panel{padding:12px}h1{font-size:24px}}
+</style>
+</head>
+<body>
+<main>
+<header><h1>M31 <span class="accent">Music</span></h1><span class="muted">VK · Lite</span></header>
+<section class="panel" id="player" hidden>
+<div id="playerhead"><h2>Мой плейлист</h2><button id="change" type="button">Изменить</button></div>
+<div class="widget" id="widget"></div>
+<p id="status" class="muted" role="status" aria-live="polite"></p>
+<div class="actions"><button id="reload" type="button">Перезагрузить</button><a class="button" id="openVk" target="_blank" rel="noopener noreferrer">Открыть в VK ↗</a></div>
+<p class="muted small" style="margin-top:12px;margin-bottom:0">Доступность и длительность воспроизведения определяет VK. Плеер не обходит ограничения сервиса.</p>
+</section>
+<section class="panel" id="setup">
+<h2>Подключить плейлист</h2>
+<form id="form">
+<label for="source">Ссылка на плейлист VK</label>
+<textarea id="source" placeholder="https://vk.ru/music/playlist/…" spellcheck="false" autocapitalize="off" autocomplete="off" required></textarea>
+<p class="muted">Можно также вставить код из «Поделиться → Экспортировать». Ссылка сохраняется только в этом браузере.</p>
+<details><summary>Настройки подключения</summary><label for="host">Домен виджета</label><select id="host"><option value="vk.ru">vk.ru</option><option value="vk.com">vk.com</option></select></details>
+<div class="actions"><button class="primary" type="submit">Открыть плейлист</button><button id="forget" type="button" hidden>Забыть</button></div>
+<p id="parseError" class="muted" role="alert" hidden></p>
+</form>
+</section>
+</main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const KEY='m31.music.playlist.v1';
+const hosts=['vk.ru','vk.com'];
+function parsePlaylist(raw){
+  const s=raw.trim();
+  // Parse the exported widget as text, never execute pasted JavaScript.
+  const embed=s.match(/VK\s*\.\s*Widgets\s*\.\s*Playlist\s*\(\s*["'][^"']+["']\s*,\s*(-?\d+)\s*,\s*(\d+)\s*,\s*["']([a-z0-9_-]*)["']/i);
+  if(embed)return {owner:embed[1],playlist:embed[2],hash:embed[3]};
+  let url;
+  try{url=new URL(s)}catch{throw Error('Вставь полную ссылку VK или код экспорта плейлиста.')}
+  if(url.protocol!=='https:'||!['vk.ru','vk.com','m.vk.ru','m.vk.com','www.vk.ru','www.vk.com'].includes(url.hostname))throw Error('Нужна HTTPS-ссылка на VK.');
+  const target=url.searchParams.get('z')||url.searchParams.get('act')||url.pathname;
+  const m=target.match(/(?:audio_playlist|(?:music\/)?playlist\/|(?:music\/)?album\/)(-?\d+)_(\d+)(?:_([a-z0-9-]+))?(?=$|[/?&#])/i);
+  if(!m)throw Error('Это не ссылка на конкретный плейлист. Открой плейлист и скопируй его ссылку.');
+  return {owner:m[1],playlist:m[2],hash:m[3]||url.searchParams.get('access_key')||url.searchParams.get('api_view')||''};
+}
+function loadSaved(){try{return JSON.parse(localStorage.getItem(KEY)||'null')}catch{return null}}
+function save(data){try{localStorage.setItem(KEY,JSON.stringify(data));return true}catch{return false}}
+function valid(data){return data&&/^-?\d+$/.test(data.owner)&&/^\d+$/.test(data.playlist)&&/^[a-z0-9_-]*$/i.test(data.hash)&&hosts.includes(data.host)}
+let current=null, timer=null, frame=null;
+function status(text,error=false){$('status').textContent=text;$('status').classList.toggle('error',error)}
+function render(data){
+  if(!valid(data))return;
+  current=data;clearTimeout(timer);
+  $('player').hidden=false;$('setup').hidden=true;$('forget').hidden=false;
+  $('host').value=data.host;
+  $('openVk').href='https://'+data.host+'/music/playlist/'+data.owner+'_'+data.playlist+(data.hash?'_'+data.hash:'');
+  const u=new URL('https://'+data.host+'/widget_playlist.php');
+  const params={app:'0',width:'100%',_ver:'1',oid:data.owner,pid:data.playlist,hash:data.hash,startWidth:String(Math.max(280,$('widget').clientWidth)),url:location.origin+location.pathname,title:'M31 Music'};
+  for(const [key,value] of Object.entries(params))u.searchParams.set(key,value);
+  const f=document.createElement('iframe');frame=f;f.title='Плейлист VK Музыки';f.allow='autoplay; encrypted-media';f.referrerPolicy='strict-origin-when-cross-origin';
+  status('Загружаем виджет VK…');
+  f.addEventListener('load',()=>{if(frame!==f)return;clearTimeout(timer);status('Если треки отображаются, нажми на любой и проверь звук. Если нет — попробуй другой домен или код экспорта.')});
+  f.addEventListener('error',()=>{if(frame===f){clearTimeout(timer);status('Не удалось загрузить виджет. Попробуй другой домен.',true)}});
+  f.src=u.href;$('widget').replaceChildren(f);
+  timer=setTimeout(()=>{if(frame===f)status('VK долго отвечает. Попробуй перезагрузить или сменить домен.',true)},15000);
+}
+$('form').addEventListener('submit',event=>{
+  event.preventDefault();$('parseError').hidden=true;
+  try{
+    const data={...parsePlaylist($('source').value),host:$('host').value};
+    if(!valid(data))throw Error('Некорректные параметры плейлиста.');
+    const saved=save(data);render(data);
+    if(!saved)status('Браузер не сохранил ссылку; после закрытия страницы её придётся ввести снова.');
+  }catch(e){$('parseError').hidden=false;$('parseError').textContent=e.message||'Не удалось открыть плейлист.'}
+});
+$('change').addEventListener('click',()=>{
+  $('setup').hidden=!$('setup').hidden;
+  if(!$('setup').hidden){$('source').value=$('openVk').href;$('source').scrollIntoView({block:'center'});$('source').focus()}
+});
+$('reload').addEventListener('click',()=>{if(current)render(current)});
+$('forget').addEventListener('click',()=>{
+  try{localStorage.removeItem(KEY)}catch{}
+  current=null;frame=null;clearTimeout(timer);$('widget').replaceChildren();$('player').hidden=true;$('setup').hidden=false;$('forget').hidden=true;$('source').value='';$('parseError').hidden=true;
+});
+const saved=loadSaved();
+if(location.hash.startsWith('#playlist=')){
+  try{
+    const data={...parsePlaylist(decodeURIComponent(location.hash.slice(10))),host:'vk.ru'};
+    if(!valid(data))throw Error('Некорректная ссылка.');
+    history.replaceState(null,'',location.pathname+location.search);
+    save(data);render(data);
+  }catch(e){$('parseError').hidden=false;$('parseError').textContent=e.message;}
+}else if(valid(saved))render(saved);
+</script>
+</body>
+</html>
