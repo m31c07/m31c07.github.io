@@ -1,4 +1,4 @@
-import {parseLink,request} from './api.js';
+import {parseLink,request} from './api.js?v=6';
 import {read,save,key,legacy} from './library.js';
 const $=id=>document.getElementById(id),audio=$('audio'),state=read();
 let viewed=null, playing=null, tracks=[],selected=-1,queue=[],past=[],generation=0, retried=false, busy=false, pendingSeek=0, lastSave=0;
