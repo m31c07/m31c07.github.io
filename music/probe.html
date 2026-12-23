@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>VK Music Probe</title>
+<style>body{font:16px system-ui;background:#15171b;color:#eee;max-width:640px;margin:auto;padding:16px}button,input,textarea{font:inherit;box-sizing:border-box;width:100%;margin:5px 0;padding:12px;border-radius:8px}button{background:#2865b8;color:white;border:0}input,textarea{background:#242830;color:white;border:1px solid #555}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#222;padding:12px}audio{width:100%}small{color:#bbb}</style>
+<h1>VK Music Probe</h1><small>v1 · Прямые запросы из Safari. Токен не сохраняется и не попадает в лог.</small>
+<button id="cors">1. Проверить Music API и авторизацию</button>
+<input id="token" type="password" placeholder="Гостевой музыкальный токен (необязательно)" autocomplete="off">
+<button id="catalog">2. Проверить каталог</button>
+<input id="query" value="Nirvana">
+<button id="search">3. Поиск</button>
+<div id="tracks"></div><audio id="audio" controls preload="none"></audio>
+<button id="copy">Скопировать лог</button><button id="clear">Очистить лог</button><pre id="log"></pre>
+<script>
+const $=id=>document.getElementById(id);
+const log=t=>{$('log').textContent+=t+'\n'};
+const base='https://web.api.vk.ru/method/';
+async function post(url,params){
+ const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),15000);
+ try{const r=await fetch(url,{method:'POST',body:new URLSearchParams(params),credentials:'omit',signal:controller.signal});
+ log('HTTP '+r.status+' '+new URL(url).hostname);
+ const j=await r.json();if(j.error)log('API error '+j.error.error_code+': '+String(j.error.error_msg||'').replace(/(?:vk1|anonym)\.[\w.\-]+/g,'[redacted]'));
+ else log('JSON keys: '+Object.keys(j).join(', '));
+ return j;
+ }finally{clearTimeout(timer)}
+}
+async function api(method,params={},withToken=true){
+ log(method);return post(base+method+'?v=5.293&client_id=6287487',{lang:'ru',...params,...(withToken?{access_token:$('token').value.trim()}:{})});
+}
+async function run(fn){try{await fn()}catch(e){log('ERROR: '+e.name+' '+e.message+' (CORS, сеть или таймаут)')}}
+$('cors').onclick=()=>run(async()=>{
+ log('Origin: '+location.origin);
+ await run(()=>api('catalog.getAudio',{need_blocks:'1'},false));
+ await run(async()=>{log('login: get_anonym_token (без секрета, только проверка ответа)');await post('https://login.vk.ru/?act=get_anonym_token',{version:'1',app_id:'6287487',client_id:'6287487'})});
+});
+function show(items){$('tracks').replaceChildren();log('Tracks: '+items.length);for(const t of items.slice(0,20)){const name=(t.artist||'')+' — '+(t.title||'');log(name+' | URL: '+Boolean(t.url));if(!t.url)continue;const b=document.createElement('button');b.textContent='▶ '+name;b.onclick=()=>{try{const u=new URL(t.url);if(u.protocol!=='https:')throw Error('Not HTTPS');$('audio').src=u.href;$('audio').play().catch(e=>log('Playback: '+e.name));}catch(e){log('Playback URL invalid')}};$('tracks').append(b)}}
+$('catalog').onclick=()=>run(async()=>{if(!$('token').value.trim()){log('Нужен музыкальный токен для каталога');return}const j=await api('catalog.getAudio',{need_blocks:'1'});const sections=j.response?.catalog?.sections||[];log('Sections: '+sections.length);if(sections.length){const r=await api('catalog.getSection',{section_id:sections[0].id});show(r.response?.audios||[])}});
+$('search').onclick=()=>run(async()=>{if(!$('token').value.trim()){log('Нужен музыкальный токен для поиска');return}const r=await api('audio.search',{q:$('query').value,offset:'0'});show(r.response?.items||[])});
+for(const event of ['playing','loadedmetadata','error','waiting'])$('audio').addEventListener(event,()=>log('Audio: '+event+($('audio').error?' code='+$('audio').error.code:'')));
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('log').textContent);$('copy').textContent='Скопировано'}catch{const r=document.createRange();r.selectNodeContents($('log'));getSelection().removeAllRanges();getSelection().addRange(r)}};
+$('clear').onclick=()=>{$('log').textContent=''};
+log('Ready · '+location.origin);
+</script></html>
