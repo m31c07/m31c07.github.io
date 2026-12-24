@@ -1,5 +1,5 @@
 import {parseLink,request,loadBatch,discovery} from './api.js?v=12.1';
-import {read,save,key,legacy} from './library.js';
+import {read,save,key} from './library.js';
 const $=id=>document.getElementById(id),audio=$('audio'),state=read();
 let viewed=null, playing=null, tracks=[],selected=-1,queue=[],past=[],generation=0, retried=false, busy=false, pendingSeek=null, deferred=false, lastSave=0;
 const fmt=n=>Math.floor((Number(n)||0)/60)+':'+String(Math.floor(Number(n)||0)%60).padStart(2,'0');
@@ -232,7 +232,7 @@ flags();handlers();home();restoreResume();
 if(location.hash.startsWith('#playlist=')){
  try{add(decodeURIComponent(location.hash.slice(10)));history.replaceState(null,'',location.pathname+location.search)}catch{}
 }else if(!state.lists.length){
- const old=legacy();if(old?.owner_id)add(vkLink({source:old}));else $('setup').hidden=false
+ $('setup').hidden=false
 }
 
 const guide=$('guideSlides'), dots=[...document.querySelectorAll('.guideNav button')];
