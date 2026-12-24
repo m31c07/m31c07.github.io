@@ -217,3 +217,11 @@ input:not([type=range]) {
 .bottomNav button[aria-current=true] { color:var(--text); font-weight:600; }
 .dock:not(.expanded) { padding-bottom:0; }
 body:has(.dock.expanded) .bottomNav { visibility:hidden; }
+
+.catalogMore {float:right;font-size:13px;color:var(--muted);font-weight:400;padding:4px 0 4px 8px}
+.catalogGrid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 12px;margin-bottom:16px}
+.catalogGrid .catalogCard .cover {width:100%;height:auto;aspect-ratio:1}
+#catalogSection h2 {margin:16px 0}
+.catalogSectionItems section>h2 {display:none}
+.catalogNext {display:block;margin:16px auto}
+.catalogNext[hidden] {display:none}
