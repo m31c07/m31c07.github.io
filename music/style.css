@@ -195,7 +195,6 @@ input:not([type=range]) {
 .expanded .control { height: 48px; }
 .version { font-size: 11px; color: var(--muted); text-align: center; margin: 16px 0 0; }
 @media (min-width: 700px) {
-  main { padding-top: 24px; }
   .playlistHeader, #homeHeader { border-radius: 12px 12px 0 0; }
   .dock:not(.expanded) { max-width: var(--width); margin: 0 auto; border: 1px solid var(--line); border-radius: 12px 12px 0 0; }
 }
@@ -225,7 +224,3 @@ body:has(.dock.expanded) .bottomNav { visibility:hidden; }
 .catalogSectionItems section>h2 {display:none}
 .catalogNext {display:block;margin:16px auto}
 .catalogNext[hidden] {display:none}
-
-/* Keep scrolling available without native scrollbar chrome. */
-main, .catalogCarousel { scrollbar-width: none; }
-main::-webkit-scrollbar, .catalogCarousel::-webkit-scrollbar { display: none; }
