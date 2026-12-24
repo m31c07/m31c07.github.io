@@ -1,6 +1,7 @@
 import {parseLink,request,loadBatch,discovery,catalogPage} from './api.js?v=13';
 import {read,save,key} from './library.js';
 const $=id=>document.getElementById(id),audio=$('audio'),state=read();
+let activeSection=null,catalogScroll=0,homeCatalogScroll=0,catalogSerial=0;
 let viewed=null, playing=null, tracks=[],selected=-1,queue=[],past=[],generation=0, retried=false, busy=false, pendingSeek=null, deferred=false, lastSave=0;
 const fmt=n=>Math.floor((Number(n)||0)/60)+':'+String(Math.floor(Number(n)||0)%60).padStart(2,'0');
 const lengthLabel=ts=>{const m=Math.floor(ts.reduce((s,t)=>s+(Number(t.duration)||0),0)/60);return (m>=60?Math.floor(m/60)+' ч ':'')+(m%60)+' мин'};
@@ -259,7 +260,7 @@ if(new URLSearchParams(location.search).get('debug')==='1'){
 }
 
 
-let activeSection=null,catalogScroll=0,homeCatalogScroll=0,catalogSerial=0;
+
 const sectionUrls=Object.fromEntries(Object.entries({'Новинки':'block=new_songs','Новые альбомы':'block=new_albums','Кураторы':'section=curators_genres','Новые имена':'block=new_artist','Выбор редакции':'block=editors_choice','Чарт VK Музыки':'block=chart','Музыкальные подборки':'block=collections','Рэп & Хип-Хоп':'block=rap','Поп':'block=pop','Рок':'block=rock','Музыка под настроение':'block=mood','На любой случай':'block=any_case'}).map(([k,v])=>[k,'https://vk.ru/audio?'+v]));
 function resetCatalogSection(){
  activeSection=null;
