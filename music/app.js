@@ -1,4 +1,4 @@
-import {parseLink,request,loadBatch,discovery} from './api.js?v=12.1';
+import {parseLink,request,loadBatch,discovery,catalogPage} from './api.js?v=13';
 import {read,save,key} from './library.js';
 const $=id=>document.getElementById(id),audio=$('audio'),state=read();
 let viewed=null, playing=null, tracks=[],selected=-1,queue=[],past=[],generation=0, retried=false, busy=false, pendingSeek=null, deferred=false, lastSave=0;
@@ -14,7 +14,7 @@ const isPlaying=()=>!deferred&&!audio.paused&&!audio.ended;
 const playButton=(el,on)=>{el.innerHTML=on?PAUSE:PLAY;el.setAttribute('aria-label',on?'Пауза':'Воспроизвести')};
 const listBy=id=>state.lists.find(x=>key(x.source)===id);
 let tab='discovery',catalogLoaded=false,catalogPending=false;
-function home(){ $('discovery').hidden=true;$('navDiscovery').setAttribute('aria-current','false');$('navSaved').setAttribute('aria-current','true');tab='saved';$('setup').hidden=!!state.lists.length;$('homeHeader').hidden=false;viewed=null;$('home').hidden=false;$('library').hidden=true;renderHome();document.querySelector('main').scrollTop=0}
+function home(){ resetCatalogSection(); $('discovery').hidden=true;$('navDiscovery').setAttribute('aria-current','false');$('navSaved').setAttribute('aria-current','true');tab='saved';$('setup').hidden=!!state.lists.length;$('homeHeader').hidden=false;viewed=null;$('home').hidden=false;$('library').hidden=true;renderHome();document.querySelector('main').scrollTop=0}
 function renderHome(){
  const root=$('tiles');root.replaceChildren();
  $('empty').hidden=!!state.lists.length;if(!state.lists.length&&!viewed&&tab==='saved')$('setup').hidden=false;
@@ -213,7 +213,7 @@ $('paste').onclick=async()=>{
  try{parseLink(value)}catch{status('Скопируй ссылку на плейлист из VK Музыки.',true);return}
  add(value)
 };
-$('back').onclick=()=>tab==='discovery'?showDiscovery():home();
+$('back').onclick=()=>tab==='discovery'?returnCatalog():home();
 $('filter').oninput=renderList;
 $('searchToggle').onclick=()=>{const f=$('filter');f.hidden=!f.hidden;if(f.hidden){f.value='';renderList()}else f.focus()};
 $('start').onclick=()=>{if(viewed)playList(viewed)};
@@ -258,7 +258,75 @@ if(new URLSearchParams(location.search).get('debug')==='1'){
  log('Debug ready');
 }
 
+
+let activeSection=null,catalogScroll=0,homeCatalogScroll=0,catalogSerial=0;
+const sectionUrls=Object.fromEntries(Object.entries({'Новинки':'block=new_songs','Новые альбомы':'block=new_albums','Кураторы':'section=curators_genres','Новые имена':'block=new_artist','Выбор редакции':'block=editors_choice','Чарт VK Музыки':'block=chart','Музыкальные подборки':'block=collections','Рэп & Хип-Хоп':'block=rap','Поп':'block=pop','Рок':'block=rock','Музыка под настроение':'block=mood','На любой случай':'block=any_case'}).map(([k,v])=>[k,'https://vk.ru/audio?'+v]));
+function resetCatalogSection(){
+ activeSection=null;
+ const panel=$('catalogSection');if(panel){panel.hidden=true;$('catalogBlocks').hidden=false;$('discovery').querySelector('h1').hidden=false}
+}
+function returnCatalog(){
+ viewed=null;$('library').hidden=true;$('discovery').hidden=false;
+ main.scrollTop=catalogScroll;
+}
+function renderCatalogBlocks(root,blocks,expanded){
+  for(const [i,b] of blocks.entries()){
+   const section=document.createElement('section'),h=document.createElement('h2');h.textContent=b.title;section.append(h);
+   if(!expanded&&(b.url||b.sectionId||sectionUrls[b.title])){const more=document.createElement('button');more.className='catalogMore';more.textContent='Показать все ›';more.onclick=()=>openCatalogSection(b);h.append(more)}
+   if(b.tracks){
+    const p={source:{owner_id:0,playlist_id:-(++catalogSerial)},title:b.title,tracks:b.tracks,ids:b.tracks.map(t=>t.id),catalogOnly:true,updated:Date.now()};
+    for(const [j,t] of b.tracks.entries()){
+     const button=document.createElement('button');button.className='track';const cover=document.createElement('span');cover.className='cover';art(cover,t.cover);
+     const info=document.createElement('span'),name=document.createElement('span'),artist=document.createElement('span');name.className='name';artist.className='artist';name.textContent=t.title;artist.textContent=t.artist;info.append(name,artist);
+     const play=document.createElement('span');play.innerHTML=PLAY;button.append(cover,info,play);button.onclick=()=>{if(!t.url){status('Трек недоступен',true);return}if(playing===p&&tracks[selected]?.id===t.id)toggle();else start(p,j)};section.append(button);
+    }
+   }
+   if(b.lists){
+    const row=document.createElement('div');row.className=expanded?'catalogGrid':'catalogCarousel';
+    for(const p of b.lists){
+     const button=document.createElement('button');button.className='catalogCard';const cover=document.createElement('span');cover.className='cover';art(cover,p.cover);const title=document.createElement('b');title.textContent=p.title;button.append(cover,title);
+     button.onclick=async()=>{const origin=activeSection;const saved=listBy(key(p.source));if(saved){catalogScroll=main.scrollTop;open(saved);return}status('Загружаем…');try{const temp={...p,tracks:[]};await refresh(temp);if(tab!=='discovery'||activeSection!==origin)return;catalogScroll=main.scrollTop;open(temp);status('')}catch(e){status(e.message,true)}};row.append(button);
+    }
+    section.append(row);
+   }
+   if(b.links){
+    const row=document.createElement('div');row.className=expanded?'catalogGrid':'catalogCarousel';
+    for(const l of b.links){const button=document.createElement('button');button.className='catalogCard';const cover=document.createElement('span');cover.className='cover';cover.style.borderRadius='50%';art(cover,l.cover);const title=document.createElement('b');title.textContent=l.title;button.append(cover,title);button.onclick=()=>{if(l.url&&/^https:\/\/(?:vk\.ru|vk\.com)\/audio(?:[?\/]|$)/.test(l.url))openCatalogSection({title:l.title,url:l.url});else status('Раздел куратора пока не поддерживается')};row.append(button)}
+    section.append(row);
+   }
+   root.append(section);
+  }
+
+}
+function openCatalogSection(b){
+ if(!activeSection)homeCatalogScroll=main.scrollTop;
+ const url=b.url&&/^https:\/\/(?:vk\.ru|vk\.com)\/audio\?/.test(b.url)?b.url:sectionUrls[b.title]||'';
+ const s={title:b.title,url,sectionId:url?'':b.sectionId,cursor:'',pending:false,done:false,first:true,seen:new Set()};
+ activeSection=s;$('catalogBlocks').hidden=true;$('discovery').querySelector('h1').hidden=true;
+ const panel=$('catalogSection');panel.hidden=false;panel.replaceChildren();
+ const back=document.createElement('button');back.className='round';back.textContent='‹ Назад';back.onclick=()=>{resetCatalogSection();main.scrollTop=homeCatalogScroll};
+ const title=document.createElement('h2');title.textContent=b.title;
+ const root=document.createElement('div');root.className='catalogSectionItems';
+ const more=document.createElement('button');more.className='round catalogNext';more.onclick=()=>loadCatalogPage(s);
+ panel.append(back,title,root,more);Object.assign(s,{root,more,titleEl:title});main.scrollTop=0;void loadCatalogPage(s);
+}
+async function loadCatalogPage(s){
+ if(s!==activeSection||s.pending||s.done)return;
+ s.pending=true;s.more.disabled=true;s.more.textContent='Загружаем…';
+ try{
+ const page=await catalogPage(s.url,s.sectionId,s.cursor);
+ if(s!==activeSection)return;
+ if(page.title)s.titleEl.textContent=page.title;
+ const blocks=page.blocks.map(b=>{const copy={...b};for(const field of ['tracks','lists','links'])if(b[field])copy[field]=b[field].filter(t=>{const id=field+':'+(t.source?key(t.source):t.id||t.url||t.title);if(s.seen.has(id))return false;s.seen.add(id);return true});return copy}).filter(b=>b.tracks?.length||b.lists?.length||b.links?.length);
+ renderCatalogBlocks(s.root,blocks,true);
+ s.done=!page.cursor||page.cursor===s.cursor||!page.sectionId;s.cursor=page.cursor;s.sectionId=page.sectionId;s.first=false;
+ s.more.hidden=s.done;s.more.textContent='Загрузить ещё';
+ if(!s.root.children.length&&s.done)s.root.textContent='Нет доступной музыки';
+ }catch(e){if(s===activeSection){s.more.hidden=false;s.more.textContent='Повторить';status(e.message,true)}}finally{s.pending=false;s.more.disabled=false}
+}
+main.addEventListener('scroll',()=>{const s=activeSection;if(s&&!viewed&&tab==='discovery'&&main.scrollHeight-main.scrollTop-main.clientHeight<280&&!s.more.hidden)void loadCatalogPage(s)},{passive:true});
 function showDiscovery(){
+ resetCatalogSection();
  tab='discovery';viewed=null;$('home').hidden=true;$('setup').hidden=true;$('library').hidden=true;$('homeHeader').hidden=true;$('discovery').hidden=false;
  $('navDiscovery').setAttribute('aria-current','true');$('navSaved').setAttribute('aria-current','false');document.querySelector('main').scrollTop=0;
  if(!catalogLoaded&&!catalogPending)loadDiscovery();
@@ -268,31 +336,7 @@ async function loadDiscovery(){
  try{
   const blocks=await discovery();root.replaceChildren();
   if(!blocks.length)throw Error('Каталог не содержит доступной музыки');
-  for(const [i,b] of blocks.entries()){
-   const section=document.createElement('section'),h=document.createElement('h2');h.textContent=b.title;section.append(h);
-   if(b.tracks){
-    const p={source:{owner_id:0,playlist_id:-(i+1)},title:b.title,tracks:b.tracks,ids:b.tracks.map(t=>t.id),catalogOnly:true,updated:Date.now()};
-    for(const [j,t] of b.tracks.entries()){
-     const button=document.createElement('button');button.className='track';const cover=document.createElement('span');cover.className='cover';art(cover,t.cover);
-     const info=document.createElement('span'),name=document.createElement('span'),artist=document.createElement('span');name.className='name';artist.className='artist';name.textContent=t.title;artist.textContent=t.artist;info.append(name,artist);
-     const play=document.createElement('span');play.innerHTML=PLAY;button.append(cover,info,play);button.onclick=()=>{if(!t.url){status('Трек недоступен',true);return}if(playing===p&&tracks[selected]?.id===t.id)toggle();else start(p,j)};section.append(button);
-    }
-   }
-   if(b.lists){
-    const row=document.createElement('div');row.className='catalogCarousel';
-    for(const p of b.lists){
-     const button=document.createElement('button');button.className='catalogCard';const cover=document.createElement('span');cover.className='cover';art(cover,p.cover);const title=document.createElement('b');title.textContent=p.title;button.append(cover,title);
-     button.onclick=async()=>{const saved=listBy(key(p.source));if(saved){open(saved);return}status('Загружаем…');try{const temp={...p,tracks:[]};await refresh(temp);if(tab!=='discovery')return;open(temp);status('')}catch(e){status(e.message,true)}};row.append(button);
-    }
-    section.append(row);
-   }
-   if(b.links){
-    const row=document.createElement('div');row.className='catalogCarousel';
-    for(const l of b.links){const button=document.createElement('button');button.className='catalogCard';const cover=document.createElement('span');cover.className='cover';cover.style.borderRadius='50%';art(cover,l.cover);const title=document.createElement('b');title.textContent=l.title;button.append(cover,title);button.onclick=()=>status('Раздел куратора пока не поддерживается');row.append(button)}
-    section.append(row);
-   }
-   root.append(section);
-  }
+  renderCatalogBlocks(root,blocks,false);
   catalogLoaded=true;
  }catch(e){root.textContent='Не удалось загрузить каталог VK. ';const retry=document.createElement('button');retry.className='round';retry.textContent='Повторить';retry.onclick=loadDiscovery;root.append(retry);probeLog('Catalog error: '+(e.code||e.name))}
  finally{catalogPending=false}
