@@ -78,3 +78,31 @@ export async function backgroundProbe(source){
  const d=await vk('audio.getById',{audios:ids.join(',')});
  return (Array.isArray(d)?d:d.items||[]).length;
 }
+
+export async function discovery(){
+ const params={client_id:6287487,vk_platform:'web2'};
+ const first=await vk('catalog.getAudio',{...params,url:'https://vk.ru/audio',need_blocks:1});
+ const catalog=first.catalog||first;
+ const section=catalog.sections?.[0];
+ const sid=typeof section==='string'?section:section?.id;
+ const second=sid?await vk('catalog.getSection',{...params,section_id:sid}):first;
+ const sec=second.section||second.catalog?.sections?.[0]||second;
+ const audios=[...(first.audios||[]),...(second.audios||[]),...(catalog.audios||[]),...(sec.audios||[])];
+ const playlists=[...(first.playlists||[]),...(second.playlists||[]),...(catalog.playlists||[]),...(sec.playlists||[])];
+ const index=(items)=>new Map(items.filter(x=>x&&x.id!=null).flatMap(x=>[[String(x.id),x],[x.owner_id+'_'+x.id,x]]));
+ const ai=index(audios),pi=index(playlists);
+ const resolve=(x,map)=>{if(x&&typeof x==='object'&&x.title)return x;const id=typeof x==='object'?(x.audio_id??x.playlist_id??x.id):x;return map.get(String(id))||map.get(ident(id))};
+ const blocks=[];
+ for(const b of sec.blocks||section?.blocks||[]){
+  const data=b.music_audios||b.music_playlists||b.data||b;
+  const title=b.title||data.title||'Музыка';
+  const refs=data.audio_ids||b.audio_ids||data.audios||b.audios||[];
+  const tracks=refs.map(x=>resolve(x,ai)).filter(t=>t?.url).map(t=>({id:t.owner_id+'_'+t.id,title:t.title,artist:t.artist,duration:Number(t.duration)||0,url:https(t.url),cover:art(t.album?.thumb)||art(t.thumb)||art(t.photo)}));
+  if(tracks.length)blocks.push({title,tracks});
+  const pr=data.playlist_ids||b.playlist_ids||data.playlists||b.playlists||[];
+  const lists=pr.map(x=>resolve(x,pi)).filter(p=>p&&Number.isSafeInteger(Number(p.owner_id))&&Number(p.id)>0).map(p=>({title:p.title||'Плейлист',cover:art(p.photo)||art(p.thumb),source:{owner_id:Number(p.owner_id),playlist_id:Number(p.id),access_key:p.access_key||''}}));
+  if(lists.length)blocks.push({title,lists});
+ }
+ if(!blocks.length&&audios.length){const tracks=[...new Map(audios.filter(t=>t.url).map(t=>[t.owner_id+'_'+t.id,{id:t.owner_id+'_'+t.id,title:t.title,artist:t.artist,duration:Number(t.duration)||0,url:https(t.url),cover:art(t.album?.thumb)||art(t.thumb)}])).values()];if(tracks.length)blocks.push({title:'Музыка VK',tracks})}
+ return blocks;
+}
