@@ -52,21 +52,24 @@ async function vk(method,params){
 const https=v=>typeof v==='string'&&v.startsWith('https://')?v:'';
 function art(o){for(const k of ['photo_600','photo_300','photo_270','photo_1200','photo_135','photo_68','photo_34','url']){const v=https(o?.[k]);if(v)return v}return ''}
 const ident=s=>String(s).split('_').slice(0,2).join('_');
-export async function request(v,refresh=false){
- const pack=await vk('audio.getPlaylistById',{...v,extra_fields:'audio_ids'});
- const p=pack.playlist||{}, ids=(pack.audio_ids||[]).map(x=>x.audio_id).filter(x=>typeof x==='string');
+export async function loadBatch(ids){
  const byId=new Map();
- for(let i=0;i<ids.length;i+=25){
-  const d=await vk('audio.getById',{audios:ids.slice(i,i+25).join(',')});
+ if(ids.length){
+  const d=await vk('audio.getById',{audios:ids.join(',')});
   for(const t of (Array.isArray(d)?d:d.items||[]))byId.set(t.owner_id+'_'+t.id,t);
  }
- return {title:p.title||'Плейлист',cover:art(p.photo),tracks:ids.map((id,i)=>{
+ return ids.map((id,i)=>{
   const t=byId.get(ident(id))||{}, a=t.album||{};
   return {id:ident(id),artist:t.artist||'Unknown artist',title:t.title||'Track '+(i+1),duration:Number(t.duration)||0,url:https(t.url),cover:art(a.thumb)||art(a.photo)||art(t.thumb)||art(t.photo),album_title:a.title||''};
- })};
+ });
 }
-
-
+export async function request(v,refresh=false,limit=25){
+ const pack=await vk('audio.getPlaylistById',{...v,extra_fields:'audio_ids'});
+ const p=pack.playlist||{}, ids=(pack.audio_ids||[]).map(x=>x.audio_id).filter(x=>typeof x==='string');
+ const tracks=[];
+ for(let i=0;i<Math.min(ids.length,limit);i+=25)tracks.push(...await loadBatch(ids.slice(i,Math.min(i+25,limit))));
+ return {title:p.title||'Плейлист',cover:art(p.photo),ids,tracks};
+}
 // Temporary background playback probe; does not modify the playlist.
 export async function backgroundProbe(source){
  const pack=await vk('audio.getPlaylistById',{...source,extra_fields:'audio_ids'});
