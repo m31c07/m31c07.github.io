@@ -1,4 +1,4 @@
-import {parseLink,request,loadBatch,discovery} from './api.js?v=12';
+import {parseLink,request,loadBatch,discovery} from './api.js?v=12.1';
 import {read,save,key,legacy} from './library.js';
 const $=id=>document.getElementById(id),audio=$('audio'),state=read();
 let viewed=null, playing=null, tracks=[],selected=-1,queue=[],past=[],generation=0, retried=false, busy=false, pendingSeek=null, deferred=false, lastSave=0;
@@ -275,7 +275,7 @@ async function loadDiscovery(){
     for(const [j,t] of b.tracks.entries()){
      const button=document.createElement('button');button.className='track';const cover=document.createElement('span');cover.className='cover';art(cover,t.cover);
      const info=document.createElement('span'),name=document.createElement('span'),artist=document.createElement('span');name.className='name';artist.className='artist';name.textContent=t.title;artist.textContent=t.artist;info.append(name,artist);
-     const play=document.createElement('span');play.innerHTML=PLAY;button.append(cover,info,play);button.onclick=()=>{if(playing===p&&tracks[selected]?.id===t.id)toggle();else start(p,j)};section.append(button);
+     const play=document.createElement('span');play.innerHTML=PLAY;button.append(cover,info,play);button.onclick=()=>{if(!t.url){status('Трек недоступен',true);return}if(playing===p&&tracks[selected]?.id===t.id)toggle();else start(p,j)};section.append(button);
     }
    }
    if(b.lists){
@@ -284,6 +284,11 @@ async function loadDiscovery(){
      const button=document.createElement('button');button.className='catalogCard';const cover=document.createElement('span');cover.className='cover';art(cover,p.cover);const title=document.createElement('b');title.textContent=p.title;button.append(cover,title);
      button.onclick=async()=>{const saved=listBy(key(p.source));if(saved){open(saved);return}status('Загружаем…');try{const temp={...p,tracks:[]};await refresh(temp);if(tab!=='discovery')return;open(temp);status('')}catch(e){status(e.message,true)}};row.append(button);
     }
+    section.append(row);
+   }
+   if(b.links){
+    const row=document.createElement('div');row.className='catalogCarousel';
+    for(const l of b.links){const button=document.createElement('button');button.className='catalogCard';const cover=document.createElement('span');cover.className='cover';cover.style.borderRadius='50%';art(cover,l.cover);const title=document.createElement('b');title.textContent=l.title;button.append(cover,title);button.onclick=()=>status('Раздел куратора пока не поддерживается');row.append(button)}
     section.append(row);
    }
    root.append(section);
