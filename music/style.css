@@ -203,3 +203,17 @@ input:not([type=range]) {
   .track:hover, .iconbtn:hover, .control:not(.main):hover, .menuitems button:hover, .menuitems a:hover { background: var(--line); }
 }
 @media (prefers-reduced-motion: reduce) { .tile-play { transition: none; } }
+
+#discovery { padding: 16px var(--gutter); }
+#discovery h1 { margin-bottom: 24px; }
+#catalogBlocks section { margin-bottom: 28px; }
+#catalogBlocks h2 { margin-bottom: 12px; }
+.catalogCarousel { display:flex; gap:12px; overflow-x:auto; scroll-snap-type:x mandatory; padding-bottom:8px; }
+.catalogCard { flex:0 0 128px; min-width:0; text-align:left; scroll-snap-align:start; }
+.catalogCard .cover { width:128px; height:128px; margin-bottom:8px; }
+.catalogCard b { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.bottomNav { flex-shrink:0; display:flex; width:100%; max-width:var(--width); margin:0 auto; background:var(--surface); padding-bottom:env(safe-area-inset-bottom); }
+.bottomNav button { flex:1; min-height:54px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; font-size:12px; color:var(--muted); }
+.bottomNav button[aria-current=true] { color:var(--text); font-weight:600; }
+.dock:not(.expanded) { padding-bottom:0; }
+body:has(.dock.expanded) .bottomNav { visibility:hidden; }
