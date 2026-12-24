@@ -44,7 +44,7 @@ function syncCards(){
 }
 function playList(p){if(playing===p&&tracks[selected])toggle();else start(p)}
 function renderList(){if(!viewed)return;const active=playing===viewed&&isPlaying();$('start').innerHTML=active?'<svg viewBox="0 0 24 24"><path d="M7 4h4v16H7zM14 4h4v16h-4z" fill="currentColor" stroke="none"/></svg>':'<svg viewBox="0 0 24 24"><path d="M8 4v16l13-8z" fill="currentColor" stroke="none"/></svg>';$('start').insertAdjacentHTML('beforeend',active?'<span>Пауза</span>':'<span>Играть</span>');$('start').setAttribute('aria-label',active?'Пауза':'Воспроизвести');$('title').textContent=viewed.title||'Плейлист';if($('cover').dataset.art!==String(viewed.cover||'')){art($('cover'),viewed.cover);$('cover').dataset.art=String(viewed.cover||'')}$('summary').textContent=(viewed.ids?.length??viewed.tracks.length)+' треков · '+(hasMore(viewed)?'загружено '+viewed.tracks.length:lengthLabel(viewed.tracks));const q=$('filter').value.toLowerCase(),root=$('tracks');root.replaceChildren();$('mix').classList.toggle('on',!!state.shuffle&&playing===viewed);$('mix').setAttribute('aria-pressed',String(!!state.shuffle&&playing===viewed));$('listLabel').textContent=state.shuffle&&playing===viewed?'Очередь · '+tracks.length:'Треки · '+viewed.tracks.length;const shown=playing===viewed?tracks:viewed.tracks;shown.forEach((t,i)=>{if(!((t.title||'')+' '+(t.artist||'')).toLowerCase().includes(q))return;const b=document.createElement('button');b.dataset.track=t.id;b.className='track'+(playing===viewed&&tracks[selected]?.id===t.id?' active':'');b.disabled=!t.url;const c=document.createElement('div');c.className='cover';art(c,t.cover);const text=document.createElement('span'),n=document.createElement('span'),a=document.createElement('span');n.className='name';a.className='artist';n.textContent=t.title||'Трек '+(i+1);a.textContent=t.artist||'';text.append(n,a);const d=document.createElement('span');d.className='duration';d.textContent=t.url?fmt(t.duration):'Недоступен';b.append(c,text,d);b.onclick=()=>{if(playing===viewed){if(i===selected)toggle();else choose(i)}else start(viewed,i)};root.append(b)})}
-function open(p){$('setup').hidden=true;$('homeHeader').hidden=true;viewed=p;$('home').hidden=true;$('library').hidden=false;$('filter').value='';$('filter').hidden=true;renderList();document.querySelector('main').scrollTop=0;if(Date.now()-(p.updated||0)>120000)refresh(p).catch(e=>status(e.message,true))}
+function open(p){$('setup').hidden=true;$('homeHeader').hidden=true;viewed=p;$('home').hidden=true;$('library').hidden=false;$('filter').value='';$('filter').hidden=true;renderList();document.querySelector('main').scrollTop=0;if(!p.ids||Date.now()-(p.updated||0)>120000)refresh(p).catch(e=>status(e.message,true))}
 const refreshing=new WeakMap(), loading=new WeakMap();
 const hasMore=p=>!!p?.ids&&p.tracks.length<p.ids.length;
 function loadMore(p){
@@ -120,7 +120,7 @@ function start(p,i=0){
  if(!p?.tracks?.some(t=>t.url)){status('В плейлисте нет доступных треков.',true);return}
  if(!p.tracks[i]?.url)i=p.tracks.findIndex(t=>t.url);
  playing=p;tracks=p.tracks.slice();selected=i;pendingSeek=0;deferred=true;
- reorder();choose(selected)
+ reorder();choose(selected);if(!p.ids)refresh(p).then(()=>{if(playing===p)prefetch()}).catch(()=>{})
 }
 function toggle(){if(selected<0)return;if(!isPlaying())play();else audio.pause()}
 async function next(manual=false){
