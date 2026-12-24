@@ -225,3 +225,7 @@ body:has(.dock.expanded) .bottomNav { visibility:hidden; }
 .catalogSectionItems section>h2 {display:none}
 .catalogNext {display:block;margin:16px auto}
 .catalogNext[hidden] {display:none}
+
+/* Keep scrolling available without native scrollbar chrome. */
+main, .catalogCarousel { scrollbar-width: none; }
+main::-webkit-scrollbar, .catalogCarousel::-webkit-scrollbar { display: none; }
