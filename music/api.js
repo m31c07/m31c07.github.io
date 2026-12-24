@@ -66,3 +66,12 @@ export async function request(v,refresh=false){
  })};
 }
 
+
+// Temporary background playback probe; does not modify the playlist.
+export async function backgroundProbe(source){
+ const pack=await vk('audio.getPlaylistById',{...source,extra_fields:'audio_ids'});
+ const ids=(pack.audio_ids||[]).map(x=>x.audio_id).filter(x=>typeof x==='string').slice(0,25);
+ if(!ids.length)throw Error('No audio IDs');
+ const d=await vk('audio.getById',{audios:ids.join(',')});
+ return (Array.isArray(d)?d:d.items||[]).length;
+}
