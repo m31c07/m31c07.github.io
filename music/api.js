@@ -79,21 +79,30 @@ export async function backgroundProbe(source){
  return (Array.isArray(d)?d:d.items||[]).length;
 }
 
-export async function discovery(){
- const first=await vk('catalog.getAudio',{client_id:6287487,vk_platform:'web2',url:'https://vk.ru/audio',need_blocks:1});
- const sec=first.catalog?.sections?.[0];
+function parseCatalog(first,sec){
  const index=items=>new Map((items||[]).map(x=>[x.owner_id+'_'+x.id,x]));
  const ai=index(first.audios),pi=index(first.playlists);
  const li=new Map((first.links||[]).map(x=>[x.id,x]));
- const blocks=[];
+ const blocks=[];let header=null;
  for(const b of sec?.blocks||[]){
+  if(b.layout?.name==='header'){header=b;continue}
+  const more={url:b.url||header?.url||'',sectionId:header?.actions?.find(a=>a.action?.type==='open_section')?.action?.section_id||b.meta?.show_all_info?.section_id||''};header=null;
   const title=b.title||b.layout?.title||'Музыка';
   const tracks=(b.audios_ids||[]).map(id=>ai.get(ident(id))).filter(Boolean).map(t=>({id:t.owner_id+'_'+t.id,title:t.title,artist:t.artist,duration:Number(t.duration)||0,url:https(t.url),cover:art(t.album?.thumb)||art(t.thumb)||art(t.photo)}));
-  if(tracks.length)blocks.push({title,tracks});
+  if(tracks.length)blocks.push({title,tracks,...more});
   const lists=(b.playlists_ids||[]).map(id=>pi.get(ident(id))).filter(Boolean).map(p=>({title:p.title||'Плейлист',cover:art(p.photo)||art(p.thumb),subtitle:p.main_artists?.map(a=>a.name).join(', ')||'',source:{owner_id:Number(p.owner_id),playlist_id:Number(p.id),access_key:p.access_key||''}}));
-  if(lists.length)blocks.push({title,lists});
+  if(lists.length)blocks.push({title,lists,...more});
   const links=(b.links_ids||[]).map(id=>li.get(id)).filter(Boolean).map(l=>({title:l.title,cover:https(l.image?.slice().sort((a,b)=>b.width-a.width)[0]?.url),url:https(l.url)}));
-  if(links.length)blocks.push({title,links});
+  if(links.length)blocks.push({title,links,...more});
  }
  return blocks;
 }
+
+const catalogParams={client_id:6287487,vk_platform:'web2'};
+export async function catalogPage(url='https://vk.ru/audio',sectionId='',cursor=''){
+ const first=sectionId?await vk('catalog.getSection',{...catalogParams,section_id:sectionId,start_from:cursor}):await vk('catalog.getAudio',{...catalogParams,url,need_blocks:1,owner_id:0});
+ const sec=first.section||first.catalog?.sections?.[0];
+ if(!sec)throw Error('Раздел VK недоступен');
+ return {title:sec.title,sectionId:sec.id,cursor:sec.next_from||sec.blocks?.find(b=>b.next_from)?.next_from||'',blocks:parseCatalog(first,sec)};
+}
+export async function discovery(){return (await catalogPage()).blocks}
