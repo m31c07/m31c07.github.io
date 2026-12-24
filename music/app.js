@@ -1,4 +1,4 @@
-import {parseLink,request} from './api.js?v=10';
+import {parseLink,request,backgroundProbe} from './api.js?v=10.2';
 import {read,save,key,legacy} from './library.js';
 const $=id=>document.getElementById(id),audio=$('audio'),state=read();
 let viewed=null, playing=null, tracks=[],selected=-1,queue=[],past=[],generation=0, retried=false, busy=false, pendingSeek=null, deferred=false, lastSave=0;
@@ -215,3 +215,24 @@ const guide=$('guideSlides'), dots=[...document.querySelectorAll('.guideNav butt
 function guideSync(){const n=Math.round(guide.scrollLeft/Math.max(1,guide.clientWidth));dots.forEach((b,i)=>b.setAttribute('aria-current',String(i===n)))}
 guide.addEventListener('scroll',guideSync,{passive:true});dots.forEach((b,i)=>b.onclick=()=>guide.scrollTo({left:i*guide.clientWidth,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'}));
 
+
+// Enabled only by ?debug=1. No tokens or track URLs are logged.
+if(new URLSearchParams(location.search).get('debug')==='1'){
+ const k='m31.music.backgroundProbe', panel=document.createElement('section');
+ panel.style.cssText='padding:16px;overflow-wrap:anywhere';
+ const output=document.createElement('pre');output.style.cssText='white-space:pre-wrap;font-size:12px';
+ const clear=document.createElement('button');clear.className='round';clear.textContent='Очистить журнал';
+ panel.append(clear,output);document.querySelector('main').append(panel);
+ let lines=[];try{lines=JSON.parse(localStorage.getItem(k)||'[]')}catch{}
+ const log=s=>{lines.push(new Date().toISOString()+' ['+document.visibilityState+'] '+s);lines=lines.slice(-100);try{localStorage.setItem(k,JSON.stringify(lines))}catch{}output.textContent=lines.join('\n')};
+ clear.onclick=()=>{lines=[];log('Журнал очищен')};
+ document.addEventListener('visibilitychange',()=>log('visibilitychange'));
+ window.addEventListener('pagehide',()=>log('pagehide'));
+ audio.addEventListener('playing',()=>log('playing'));
+ let running=false;
+ audio.addEventListener('ended',async()=>{
+  log('ended');if(running||!playing)return;running=true;const source=playing.source;
+  log('VK probe start');try{const n=await backgroundProbe(source);log('VK probe OK: '+n+' tracks')}catch(e){log('VK probe error: '+(e.code||e.name||'error'))}finally{running=false}
+ });
+ log('Debug ready');
+}
