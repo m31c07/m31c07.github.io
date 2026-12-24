@@ -1,17 +1,14 @@
 export function parseLink(s){
  const text=s.trim();
- const widget=text.match(/\bVK\.Widgets\.Playlist\s*\(\s*(['"])[^'"]+\1\s*,\s*(-?\d+)\s*,\s*(\d+)\s*,\s*(['"])([A-Za-z0-9_-]*)\4\s*[,)]/);
- if(widget){
-  const owner_id=Number(widget[2]),playlist_id=Number(widget[3]);
-  if(!Number.isSafeInteger(owner_id)||!owner_id||!Number.isSafeInteger(playlist_id)||playlist_id<=0)throw Error('Некорректный код плейлиста VK.');
-  return {owner_id,playlist_id,access_key:widget[5]};
- }
- const u=new URL(text);
+ let u;
+ try{u=new URL(text)}catch{throw Error('Нужна ссылка на плейлист VK.')}
  if(u.protocol!=='https:'||!['vk.ru','vk.com','m.vk.ru','m.vk.com','www.vk.ru','www.vk.com'].includes(u.hostname))throw Error('Нужна ссылка VK.');
  const raw=u.searchParams.get('z')||u.pathname;
  const m=raw.match(/(?:audio_playlist|(?:music\/)?playlist\/)(-?\d+)_(\d+)(?:_([a-z0-9]+))?(?=$|[/?&#])/i);
  if(!m)throw Error('Нужна ссылка на плейлист с ключом доступа.');
- return {owner_id:Number(m[1]),playlist_id:Number(m[2]),access_key:m[3]||u.searchParams.get('access_key')||''};
+ const owner_id=Number(m[1]),playlist_id=Number(m[2]),access_key=m[3]||u.searchParams.get('access_key')||'';
+ if(!Number.isSafeInteger(owner_id)||!owner_id||!Number.isSafeInteger(playlist_id)||playlist_id<=0||!/^[A-Za-z0-9_-]{0,128}$/.test(access_key))throw Error('Некорректная ссылка на плейлист VK.');
+ return {owner_id,playlist_id,access_key};
 }
 const API='https://77-91-73-75.sslip.io/api/music/token';
 const STORAGE='m31.music.guest.v1';
@@ -68,3 +65,4 @@ export async function request(v,refresh=false){
   return {id:ident(id),artist:t.artist||'Unknown artist',title:t.title||'Track '+(i+1),duration:Number(t.duration)||0,url:https(t.url),cover:art(a.thumb)||art(a.photo)||art(t.thumb)||art(t.photo),album_title:a.title||''};
  })};
 }
+
