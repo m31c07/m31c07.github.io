@@ -14,14 +14,22 @@ const API='https://77-91-73-75.sslip.io/api/music/token';
 const STORAGE='m31.music.guest.v1';
 let token='', pending=null, seq=0;
 try{token=localStorage.getItem(STORAGE)||''}catch{}
+function tokenFresh(t){
+ try{
+  const p=t.split('.')[2].replace(/-/g,'+').replace(/_/g,'/');
+  const exp=JSON.parse(atob(p)).exp;
+  return Number.isFinite(exp)&&exp*1000>Date.now()+300000;
+ }catch{return false}
+}
 async function getToken(rejected=''){
- if(token&&token!==rejected)return token;
+ if(token&&token!==rejected&&tokenFresh(token))return token;
  if(!pending)pending=(async()=>{
   const c=new AbortController(), timer=setTimeout(()=>c.abort(),20000);
   try{
    const r=await fetch(API,{cache:'no-store',signal:c.signal});
    const d=await r.json();
    if(!r.ok||typeof d.token!=='string'||!d.token)throw Error(d.error||'Токен недоступен');
+   if(!tokenFresh(d.token))throw Error('Сервер выдал просроченный или истекающий токен');
    token=d.token;try{localStorage.setItem(STORAGE,token)}catch{}
    return token;
   }finally{clearTimeout(timer)}
