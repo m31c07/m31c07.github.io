@@ -1,4 +1,4 @@
-import {parseLink,request,loadBatch,discovery,catalogPage} from './api.js?v=13';
+import {parseLink,request,loadBatch,discovery,catalogPage} from './api.js?v=13.3';
 import {read,save,key} from './library.js';
 const $=id=>document.getElementById(id),audio=$('audio'),state=read();
 let activeSection=null,catalogScroll=0,homeCatalogScroll=0,catalogSerial=0;
